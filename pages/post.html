@@ -1,0 +1,146 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Post — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← All Categories</a>
+      <a href="create.html" class="btn btn-primary">+ Create Post</a>
+    </div>
+  </nav>
+
+  <main class="post-container">
+
+    <a href="javascript:history.back()" class="back-link">← Back</a>
+
+    <div id="postDetail">
+      <p class="empty-msg">Loading post...</p>
+    </div>
+
+    <section class="comments-section" id="commentsSection" style="display:none;">
+      <h2 class="comments-header">Comments (<span id="commentCount">0</span>)</h2>
+
+      <div id="commentLoginPrompt" class="login-prompt" style="display:none;">
+        <p>🔒 <a href="login.html">Log in</a> to join the conversation.</p>
+      </div>
+
+      <form id="commentForm" class="comment-form" onsubmit="submitComment(event)" style="display:none;">
+        <textarea id="commentText" placeholder="What are your thoughts?" required minlength="1" maxlength="500" rows="3"></textarea>
+        <button type="submit" class="btn btn-primary" id="commentBtn">Post Comment</button>
+      </form>
+
+      <div id="commentList" class="comment-list"></div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const postId = params.get("id");
+    let currentUser = null;
+
+    async function init() {
+      await renderNavbarAuth();
+      await attachLogoBehavior();
+
+      currentUser = await getUserProfile();
+      const post = postId ? await getPost(postId) : null;
+      const postDetailEl = document.getElementById("postDetail");
+
+      if (!post) {
+        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html" style="color:var(--si-blue);">Go back to home →</a></div>';
+        return;
+      }
+
+      document.getElementById("commentsSection").style.display = "block";
+      document.title = post.title + " — SIDF";
+
+      const myVotes = await getMyVotes();
+      const comments = await getComments(postId);
+      postDetailEl.innerHTML = await renderPostCard(post, comments.length, myVotes[postId]);
+
+      await renderComments(comments);
+
+      if (currentUser) {
+        document.getElementById("commentForm").style.display = "flex";
+      } else {
+        document.getElementById("commentLoginPrompt").style.display = "block";
+      }
+    }
+
+    async function renderComments(comments) {
+      const list = document.getElementById("commentList");
+      document.getElementById("commentCount").textContent = comments.length;
+
+      if (!comments.length) {
+        list.innerHTML = '<p class="empty-msg">No comments yet. Be the first to comment!</p>';
+        return;
+      }
+
+      const currentUserNow = currentUser || await getCurrentUser();
+      list.innerHTML = comments.map(function(c) {
+        const isAuthor = currentUserNow && c.author_id === currentUserNow.id;
+        const deleteLink = isAuthor
+          ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + c.id + '\', \'' + postId + '\')">Delete</button>'
+          : '';
+
+        return '<div class="comment">' +
+          '<div class="comment-meta">' +
+            '<strong>u/' + escapeHTML(c.author_username) + '</strong>' +
+            '<span> • ' + timeAgo(c.created_at) + '</span>' +
+            deleteLink +
+          '</div>' +
+          '<p class="comment-text">' + escapeHTML(c.text) + '</p>' +
+        '</div>';
+      }).join("");
+    }
+
+    async function submitComment(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const text = document.getElementById("commentText").value.trim();
+      if (!text) return;
+
+      const btn = document.getElementById("commentBtn");
+      btn.disabled = true;
+      btn.textContent = "Posting...";
+
+      await addComment(postId, currentUser.id, currentUser.username, text);
+
+      btn.disabled = false;
+      btn.textContent = "Post Comment";
+      document.getElementById("commentText").value = "";
+
+      const comments = await getComments(postId);
+      await renderComments(comments);
+    }
+
+    window.reloadComments = async function() {
+      const comments = await getComments(postId);
+      await renderComments(comments);
+    };
+
+    init();
+  </script>
+
+</body>
+</html>

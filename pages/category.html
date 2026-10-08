@@ -1,0 +1,93 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Category — SIDF</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← All Categories</a>
+      <a href="create.html" class="btn btn-primary">+ Create Post</a>
+    </div>
+  </nav>
+
+  <main class="category-container">
+
+    <header class="category-header">
+      <h1 id="catTitle">Loading...</h1>
+      <p id="catDesc"></p>
+    </header>
+
+    <div class="category-tabs">
+      <button class="tab active" onclick="showTab('trending', this)">🔥 Trending</button>
+      <button class="tab" onclick="showTab('latest', this)">🕒 Latest</button>
+    </div>
+
+    <div id="trending" class="tab-content active post-list">
+      <p class="empty-msg">Loading posts...</p>
+    </div>
+    <div id="latest" class="tab-content post-list"></div>
+
+    <a href="create.html" class="btn btn-primary btn-large create-post-btn">
+      + Create Post in this Category
+    </a>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>`n  <script src="../js/app.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get("cat") || "general";
+
+    const meta = {
+      politics:      { title: "🏛️ Politics",        desc: "Discuss government, policies, and elections." },
+      economy:       { title: "💰 Economy",         desc: "Business, jobs, trade, and finance." },
+      education:     { title: "🎓 Education",       desc: "Schools, universities, and learning." },
+      sports:        { title: "⚽ Sports",           desc: "Football, rugby, athletics, and more." },
+      jokes:         { title: "😂 Jokes & Memes",    desc: "Comedy, memes, and funny stories." },
+      gender:        { title: "⚖️ Gender",          desc: "Equality, rights, and respectful discussion." },
+      health:        { title: "💪 Health & Fitness", desc: "Wellness, nutrition, and exercise." },
+      news:          { title: "📰 News",             desc: "Breaking news and current events." },
+      entertainment: { title: "🎬 Entertainment",    desc: "Music, movies, culture, and arts." },
+    };
+
+    const info = meta[cat] || { title: "Category", desc: "" };
+    document.getElementById("catTitle").textContent = info.title;
+    document.getElementById("catDesc").textContent = info.desc;
+    document.title = info.title.replace(/^\S+\s/, "") + " — SIDF";
+
+    function showTab(name, btn) {
+      document.querySelectorAll(".tab-content").forEach(function(el) { el.classList.remove("active"); });
+      document.querySelectorAll(".tab").forEach(function(el) { el.classList.remove("active"); });
+      document.getElementById(name).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    async function init() {
+      await renderNavbarAuth();
+
+      const posts = await getPosts(cat);
+      const trending = sortPosts(posts, "trending");
+      const latest = posts.slice();
+
+      await renderPostList(trending, "trending");
+      await renderPostList(latest, "latest");
+    }
+    init();
+  </script>
+
+</body>
+</html>

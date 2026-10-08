@@ -1,0 +1,131 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Post — SIDF</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← Back to Home</a>
+    </div>
+  </nav>
+
+  <main class="create-container">
+
+    <div id="loginPrompt" class="login-prompt" style="display:none;">
+      <h1>🔒 Log in to post</h1>
+      <p>You need an account to create a post on SIDF.</p>
+      <a id="loginLink" href="login.html" class="btn btn-primary btn-large">Log In or Sign Up</a>
+    </div>
+
+    <div id="createSection" style="display:none;">
+      <h1 class="page-title">Create a Post</h1>
+      <p class="page-subtitle">Sharing as <strong id="postingAs"></strong></p>
+
+      <form id="createForm" class="create-form" onsubmit="submitPost(event)">
+
+        <label for="catSelect">Category</label>
+        <select id="catSelect" required>
+          <option value="">-- Choose a category --</option>
+          <option value="politics">🏛️ Politics</option>
+          <option value="economy">💰 Economy</option>
+          <option value="education">🎓 Education</option>
+          <option value="sports">⚽ Sports</option>
+          <option value="jokes">😂 Jokes & Memes</option>
+          <option value="gender">⚖️ Gender</option>
+          <option value="health">💪 Health & Fitness</option>
+          <option value="news">📰 News</option>
+          <option value="entertainment">🎬 Entertainment</option>
+        </select>
+
+        <label for="titleInput">Title</label>
+        <input type="text" id="titleInput" placeholder="What's on your mind?" required minlength="4" maxlength="140">
+
+        <div id="errorMsg" class="auth-error" style="display:none;"></div>
+
+        <button type="submit" class="btn btn-primary btn-large create-submit" id="submitBtn">Post to SIDF</button>
+      </form>
+
+      <div id="successMsg" class="success-msg" style="display:none;">
+        ✅ Post created! <a href="home.html">Go to home</a> or <a href="create.html">create another</a>.
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>`n  <script src="../js/app.js"></script>
+  <script>
+    let currentUser = null;
+
+    async function init() {
+      await renderNavbarAuth();
+
+      currentUser = await getUserProfile();
+
+      if (!currentUser) {
+        document.getElementById("loginPrompt").style.display = "block";
+        const redirect = encodeURIComponent("create.html");
+        document.getElementById("loginLink").href = "login.html?redirect=" + redirect;
+        return;
+      }
+
+      document.getElementById("createSection").style.display = "block";
+      document.getElementById("postingAs").textContent = "u/" + currentUser.username;
+
+      const preselect = new URLSearchParams(window.location.search).get("cat");
+      if (preselect) document.getElementById("catSelect").value = preselect;
+    }
+
+    async function submitPost(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const category = document.getElementById("catSelect").value;
+      const title = document.getElementById("titleInput").value.trim();
+      const errEl = document.getElementById("errorMsg");
+      errEl.style.display = "none";
+
+      if (!category || !title) return;
+
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "Posting...";
+
+      const post = await addPost({
+        category: category,
+        title: title,
+        author_id: currentUser.id,
+        author_username: currentUser.username
+      });
+
+      btn.disabled = false;
+      btn.textContent = "Post to SIDF";
+
+      if (!post) {
+        errEl.textContent = "Something went wrong. Please try again.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      document.getElementById("createForm").style.display = "none";
+      document.getElementById("successMsg").style.display = "block";
+    }
+
+    init();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,134 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log In — SIDF</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← Back to Home</a>
+    </div>
+  </nav>
+
+  <main class="auth-container">
+    <div class="auth-box">
+
+      <h1 id="authTitle">Welcome Back</h1>
+      <p class="auth-sub" id="authSub">Log in to continue to SIDF.</p>
+
+      <div class="auth-tabs">
+        <button id="tabLogin" class="auth-tab active" onclick="switchMode('login')">Log In</button>
+        <button id="tabSignup" class="auth-tab" onclick="switchMode('signup')">Sign Up</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuth(event)">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@example.com" required>
+
+        <div id="usernameWrap" style="display:none;">
+          <label for="username">Username</label>
+          <input type="text" id="username" placeholder="e.g. honiara_kiu" minlength="3" maxlength="30">
+        </div>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Your password" required minlength="6">
+
+        <div id="errorMsg" class="auth-error" style="display:none;"></div>
+        <div id="successMsg" class="success-msg" style="display:none;"></div>
+
+        <button type="submit" class="btn btn-primary btn-large auth-submit" id="submitBtn">Log In</button>
+      </form>
+
+      <p class="auth-note" id="authNote">
+        New here? Click <strong>Sign Up</strong> above to create an account.
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>`n  <script src="../js/app.js"></script>
+  <script>
+    let mode = "login";
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("mode") === "signup") mode = "signup";
+
+    function switchMode(newMode) {
+      mode = newMode;
+      const isLogin = mode === "login";
+
+      document.getElementById("authTitle").textContent = isLogin ? "Welcome Back" : "Join SIDF";
+      document.getElementById("authSub").textContent = isLogin
+        ? "Log in to continue to SIDF."
+        : "Create an account to post, vote, and comment.";
+      document.getElementById("submitBtn").textContent = isLogin ? "Log In" : "Create Account";
+      document.getElementById("authNote").innerHTML = isLogin
+        ? 'New here? Click <strong>Sign Up</strong> above to create an account.'
+        : 'Already have an account? Click <strong>Log In</strong> above.';
+
+      document.getElementById("usernameWrap").style.display = isLogin ? "none" : "block";
+      document.getElementById("username").required = !isLogin;
+
+      document.getElementById("tabLogin").classList.toggle("active", isLogin);
+      document.getElementById("tabSignup").classList.toggle("active", !isLogin);
+      document.getElementById("errorMsg").style.display = "none";
+      document.getElementById("successMsg").style.display = "none";
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const username = document.getElementById("username").value.trim();
+
+      const errEl = document.getElementById("errorMsg");
+      const okEl = document.getElementById("successMsg");
+      errEl.style.display = "none";
+      okEl.style.display = "none";
+
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = mode === "login" ? "Logging in..." : "Creating account...";
+
+      let result;
+      if (mode === "login") {
+        result = await logIn(email, password);
+      } else {
+        result = await signUp(username, email, password);
+      }
+
+      btn.disabled = false;
+      btn.textContent = mode === "login" ? "Log In" : "Create Account";
+
+      if (!result.ok) {
+        errEl.textContent = result.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      if (result.needsConfirmation) {
+        okEl.innerHTML = "✅ Account created! Check your email to confirm, then <a href='login.html'>log in</a>.";
+        okEl.style.display = "block";
+        return;
+      }
+
+      const redirect = urlParams.get("redirect") || "home.html";
+      window.location.href = redirect;
+    }
+
+    switchMode(mode);
+  </script>
+
+</body>
+</html>
