@@ -65,15 +65,49 @@ async function logOut() {
 async function getPosts(category) {
   let query = _sb.from("posts").select("*").order("created_at", { ascending: false });
   if (category) query = query.eq("category", category);
-  const { data, error } = await query;
+  const { data: posts, error } = await query;
   if (error) { console.error(error); return []; }
-  return data || [];
+  if (!posts || !posts.length) return [];
+
+  // Compute live scores from votes table
+  const postIds = posts.map(function(p) { return p.id; });
+  const { data: votesData } = await _sb
+    .from("votes")
+    .select("post_id, vote_type")
+    .in("post_id", postIds);
+
+  const scores = {};
+  (votesData || []).forEach(function(v) {
+    if (!scores[v.post_id]) scores[v.post_id] = 0;
+    scores[v.post_id] += (v.vote_type === "agree" ? 1 : -1);
+  });
+
+  posts.forEach(function(p) {
+    p.votes = scores[p.id] || 0;
+    p.live_score = p.votes;
+  });
+
+  return posts;
 }
 
 async function getPost(id) {
-  const { data, error } = await _sb.from("posts").select("*").eq("id", id).single();
+  const { data: post, error } = await _sb.from("posts").select("*").eq("id", id).single();
   if (error) { console.error(error); return null; }
-  return data;
+
+  // Compute live score from votes
+  const { data: votesData } = await _sb
+    .from("votes")
+    .select("vote_type")
+    .eq("post_id", id);
+
+  let score = 0;
+  (votesData || []).forEach(function(v) {
+    score += (v.vote_type === "agree" ? 1 : -1);
+  });
+  post.votes = score;
+  post.live_score = score;
+
+  return post;
 }
 
 async function addPost(info) {
@@ -127,7 +161,7 @@ async function castVote(postId, voteType) {
     delta = voteType === "agree" ? 2 : -2;
   }
 
-  await _sb.from("posts").update({ votes: post.votes + delta }).eq("id", postId);
+  // No longer update posts.votes — we compute the score live from the votes table
   return post.votes + delta;
 }
 
@@ -210,7 +244,7 @@ function timeAgo(ts) {
 async function renderPostCard(post, commentCount, myVote) {
   const cat = CATEGORIES[post.category] || { title: post.category };
   const count = (commentCount !== undefined) ? commentCount : 0;
-  const score = post.votes || 0;
+  const score = (post.live_score !== undefined && post.live_score !== null) ? post.live_score : (post.votes || 0);
 
   let scoreClass = "vote-neutral";
   let scoreLabel = "0";

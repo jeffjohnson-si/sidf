@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Home — SIDF</title>
+  <meta name="description" content="Solomon Islands Discussion Forum — where all topics are discussed, debated, and voted.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
   <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -21,76 +22,49 @@
 
   <main class="home-container">
 
-    <h1 class="page-title">What's Happening in Solomon Islands?</h1>
-    <p class="page-subtitle" id="greeting">Loading...</p>
-
-    <div class="category-grid">
-
-      <a href="category.html?cat=politics" class="category-card politics">
-        <div class="cat-icon" id="icon-politics"></div>
-        <h3>Politics</h3>
-        <p>Government, policies, elections & more</p>
-      </a>
-
-      <a href="category.html?cat=economy" class="category-card economy">
-        <div class="cat-icon" id="icon-economy"></div>
-        <h3>Economy</h3>
-        <p>Business, jobs, trade & finance</p>
-      </a>
-
-      <a href="category.html?cat=education" class="category-card education">
-        <div class="cat-icon" id="icon-education"></div>
-        <h3>Education</h3>
-        <p>Schools, universities & learning</p>
-      </a>
-
-      <a href="category.html?cat=sports" class="category-card sports">
-        <div class="cat-icon" id="icon-sports"></div>
-        <h3>Sports</h3>
-        <p>Football, rugby, athletics & more</p>
-      </a>
-
-      <a href="category.html?cat=jokes" class="category-card jokes">
-        <div class="cat-icon" id="icon-jokes"></div>
-        <h3>Jokes & Memes</h3>
-        <p>Comedy, memes & funny stories</p>
-      </a>
-
-      <a href="category.html?cat=gender" class="category-card gender">
-        <div class="cat-icon" id="icon-gender"></div>
-        <h3>Gender</h3>
-        <p>Equality, rights & discussions</p>
-      </a>
-
-      <a href="category.html?cat=health" class="category-card health">
-        <div class="cat-icon" id="icon-health"></div>
-        <h3>Health & Fitness</h3>
-        <p>Wellness, nutrition & exercise</p>
-      </a>
-
-      <a href="category.html?cat=news" class="category-card news">
-        <div class="cat-icon" id="icon-news"></div>
-        <h3>News</h3>
-        <p>Breaking news & current events</p>
-      </a>
-
-      <a href="category.html?cat=entertainment" class="category-card entertainment">
-        <div class="cat-icon" id="icon-entertainment"></div>
-        <h3>Entertainment</h3>
-        <p>Music, movies, culture & arts</p>
-      </a>
-
-    </div>
-
-        <div class="welcome-card">
+    <!-- WELCOME CARD -->
+    <div class="welcome-card">
       <h2>Welcome to SIDF</h2>
       <p>The <strong>Solomon Islands Discussion Forum</strong> — where all topics are discussed, debated, and voted.</p>
       <p>Log in or Sign Up to post, vote, and comment. Please be respectful — we're all here to share ideas for our communities.</p>
       <a href="create.html" class="btn btn-primary">Start a Discussion</a>
     </div>
 
+    <!-- STATS BAR -->
+    <div class="stats-bar" id="statsBar">
+      <span class="stats-item"><span id="statPosts">—</span> posts</span>
+      <span class="stats-dot">·</span>
+      <span class="stats-item"><span id="statComments">—</span> comments</span>
+      <span class="stats-dot">·</span>
+      <span class="stats-item"><span id="statUsers">—</span> members</span>
+    </div>
+
+    <!-- CATEGORY TABS -->
+    <div class="category-tabs-home" id="categoryTabs">
+      <button class="cat-tab active" data-cat="all">All</button>
+      <button class="cat-tab" data-cat="politics">Politics</button>
+      <button class="cat-tab" data-cat="economy">Economy</button>
+      <button class="cat-tab" data-cat="education">Education</button>
+      <button class="cat-tab" data-cat="sports">Sports</button>
+      <button class="cat-tab" data-cat="jokes">Jokes & Memes</button>
+      <button class="cat-tab" data-cat="gender">Gender</button>
+      <button class="cat-tab" data-cat="health">Health & Fitness</button>
+      <button class="cat-tab" data-cat="news">News</button>
+      <button class="cat-tab" data-cat="entertainment">Entertainment</button>
+    </div>
+
+    <!-- SORT TABS + CREATE -->
+    <div class="feed-header">
+      <div class="feed-sort">
+        <button class="sort-tab sort-agreed" data-sort="agreed">Agreed</button>
+        <button class="sort-tab sort-disagreed" data-sort="disagreed">Disagreed</button>
+        <button class="sort-tab sort-newest" data-sort="newest">Newest</button>
+        <button class="sort-tab sort-discussed" data-sort="discussed">Discussed</button>
+      </div>
+    </div>
+
+    <!-- POST FEED -->
     <section class="latest-section">
-      <h2>Trending Across All Categories</h2>
       <div class="post-list" id="homePosts">
         <p class="empty-msg">Loading posts...</p>
       </div>
@@ -111,6 +85,8 @@
     let allVotes = {};
     let allComments = {};
     let currentUserCache = null;
+    let currentCategory = "all";
+    let currentSort = "";
 
     async function init() {
       try {
@@ -118,57 +94,103 @@
         if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
       } catch (e) { console.warn("Navbar failed:", e); }
 
-      document.querySelectorAll('[id^="icon-"]').forEach(el => {
-        const cat = el.id.replace("icon-", "");
-        if (Icons && Icons[cat]) el.innerHTML = Icons[cat];
-      });
-
       try {
         currentUserCache = await getUserProfile();
-        document.getElementById("greeting").textContent = currentUserCache
-          ? "Welcome back, u/" + currentUserCache.username + "! Choose a category to dive in."
-          : "Choose a category to start exploring discussions.";
-      } catch (e) { console.warn("Greeting failed:", e); }
+      } catch (e) { console.warn("User fetch failed:", e); }
 
+      // Load all posts + votes
       try {
-        allPosts = sortPosts(await getPosts(), "trending");
+        allPosts = await getPosts();
         allVotes = await getMyVotes();
       } catch (e) {
         console.error("Load failed:", e);
         allPosts = [];
       }
 
+      // Load comments + stats
       try {
-        const postIds = allPosts.map(p => p.id);
-        if (postIds.length) {
-          const { data: commentsData } = await _sb
-            .from("comments").select("post_id").in("post_id", postIds);
-          allComments = {};
-          (commentsData || []).forEach(c => {
-            allComments[c.post_id] = (allComments[c.post_id] || 0) + 1;
-          });
-        }
+        const { data: commentsData } = await _sb.from("comments").select("post_id");
+        allComments = {};
+        (commentsData || []).forEach(function(c) {
+          allComments[c.post_id] = (allComments[c.post_id] || 0) + 1;
+        });
       } catch (e) { console.warn("Comments failed:", e); }
 
-      // Initial render (blank query)
-      await renderFiltered("");
+      // Load stats
+      try {
+        const { count: postCount } = await _sb.from("posts").select("*", { count: "exact", head: true });
+        const { count: commentCount } = await _sb.from("comments").select("*", { count: "exact", head: true });
+        const { count: userCount } = await _sb.from("profiles").select("*", { count: "exact", head: true });
+        document.getElementById("statPosts").textContent = postCount || 0;
+        document.getElementById("statComments").textContent = commentCount || 0;
+        document.getElementById("statUsers").textContent = userCount || 0;
+      } catch (e) { console.warn("Stats failed:", e); }
 
-      // Attach search — runs synchronously each keystroke
+      // Attach listeners
       const searchInput = document.getElementById("searchInput");
       if (searchInput) {
-        searchInput.addEventListener("input", function(e) {
-          renderFiltered(e.target.value);
-        });
+        searchInput.addEventListener("input", async function() { await renderFeed(); });
       }
+
+      document.querySelectorAll(".cat-tab").forEach(function(tab) {
+        tab.addEventListener("click", async function() {
+          document.querySelectorAll(".cat-tab").forEach(function(t) { t.classList.remove("active"); });
+          tab.classList.add("active");
+          currentCategory = tab.dataset.cat;
+
+          // Clicking "All" resets the sort tab too
+          if (currentCategory === "all") {
+            document.querySelectorAll(".sort-tab").forEach(function(t) { t.classList.remove("active"); });
+            currentSort = "";
+          }
+
+          await renderFeed();
+        });
+      });
+
+      document.querySelectorAll(".sort-tab").forEach(function(tab) {
+        tab.addEventListener("click", async function() {
+          const clickedSort = tab.dataset.sort;
+          const isActive = tab.classList.contains("active");
+
+          document.querySelectorAll(".sort-tab").forEach(function(t) { t.classList.remove("active"); });
+
+          if (isActive) {
+            // Deselect: back to default view
+            currentSort = "";
+          } else {
+            // Activate this sort
+            tab.classList.add("active");
+            currentSort = clickedSort;
+          }
+
+          await renderFeed();
+        });
+      });
+
+      await renderFeed();
     }
 
-    // Renders synchronously — no awaits that depend on network
-    function renderFiltered(query) {
-      const q = (query || "").trim().toLowerCase();
-      let filtered = allPosts;
+    async function renderFeed() {
+      // Re-fetch posts to get fresh scores
+      try {
+        allPosts = await getPosts();
+        allVotes = await getMyVotes();
+      } catch (e) { console.warn("Re-fetch failed:", e); }
 
+      const searchInput = document.getElementById("searchInput");
+      const q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+
+      let filtered = allPosts.slice();
+
+      // Filter by category
+      if (currentCategory !== "all") {
+        filtered = filtered.filter(function(p) { return p.category === currentCategory; });
+      }
+
+      // Filter by search
       if (q) {
-        filtered = allPosts.filter(function(p) {
+        filtered = filtered.filter(function(p) {
           const title = (p.title || "").toLowerCase();
           const author = (p.author_username || "").toLowerCase();
           const catKey = p.category || "";
@@ -177,24 +199,49 @@
         });
       }
 
+      // Filter + sort based on active tab
+      if (currentSort === "agreed") {
+        filtered = filtered.filter(function(p) { return (p.votes || 0) > 0; });
+        filtered.sort(function(a, b) { return (b.votes || 0) - (a.votes || 0); });
+      } else if (currentSort === "disagreed") {
+        filtered = filtered.filter(function(p) { return (p.votes || 0) < 0; });
+        filtered.sort(function(a, b) { return (a.votes || 0) - (b.votes || 0); });
+      } else if (currentSort === "discussed") {
+        filtered = filtered.filter(function(p) { return (allComments[p.id] || 0) > 0; });
+        filtered.sort(function(a, b) {
+          return (allComments[b.id] || 0) - (allComments[a.id] || 0);
+        });
+      } else {
+        // Default: no filter, newest first
+        filtered.sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+      }
+
       const container = document.getElementById("homePosts");
       if (!container) return;
 
       if (!filtered.length) {
-        container.innerHTML = '<p class="empty-msg">' +
-          (q ? 'No posts match "' + escapeHTML(query) + '".' : 'No posts yet. Be the first to post!') +
-          '</p>';
+        let message;
+        if (q) {
+          message = 'No posts match "' + escapeHTML(searchInput.value) + '".';
+        } else if (currentSort === "agreed") {
+          message = 'No agreed posts yet.';
+        } else if (currentSort === "disagreed") {
+          message = 'No disagreed posts yet.';
+        } else if (currentSort === "discussed") {
+          message = 'No discussions yet. Start the first one!';
+        } else {
+          message = 'No posts yet. Be the first to post!';
+        }
+        container.innerHTML = '<p class="empty-msg">' + message + '</p>';
         return;
       }
 
-      // Use the SYNCHRONOUS card builder
       const cards = filtered.map(function(p) {
         return buildPostCardHTML(p, allComments[p.id] || 0, allVotes[p.id], currentUserCache);
       });
       container.innerHTML = cards.join("");
     }
 
-    // Synchronous post card builder — no await
     function buildPostCardHTML(post, commentCount, myVote, currentUser) {
       const cat = CATEGORIES[post.category] || { title: post.category };
       const count = (commentCount !== undefined) ? commentCount : 0;
@@ -219,8 +266,8 @@
       const iconClock = (Icons && Icons.clock) ? Icons.clock : "";
       const iconComment = (Icons && Icons.comment) ? Icons.comment : "";
       const iconVote = (Icons && Icons.vote) ? Icons.vote : "";
-      const catKey = post.category;
-      const catIconSvg = (Icons && Icons[catKey]) ? Icons[catKey] : "";
+      const catIconSvg = (Icons && Icons[post.category]) ? Icons[post.category] : "";
+      const avatarHTML = renderAvatar(post.author_username, "sm");
 
       return '<div class="post-card" data-post-id="' + post.id + '">' +
         '<div class="post-vote-col">' +
@@ -236,7 +283,9 @@
           '</div>' +
           '<h4>' + escapeHTML(post.title) + '</h4>' +
           '<p class="post-meta">' +
-            '<span>' + iconUser + ' u/' + escapeHTML(post.author_username) + '</span>' +
+            '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
+              avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +
+            '</a>' +
             '<span>' + iconClock + ' ' + timeAgo(post.created_at) + '</span>' +
             '<span>' + iconComment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
           '</p>' +
