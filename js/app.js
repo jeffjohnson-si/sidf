@@ -571,3 +571,85 @@ window.getUserPosts           = getUserPosts;
 window.getUserComments        = getUserComments;
 window.updateMyProfile        = updateMyProfile;
 window.getMyFullProfile       = getMyFullProfile;
+
+/* =========================================================
+   PHASE 4 — Threaded Replies + Mentions
+   ========================================================= */
+
+/* Add a reply to a comment (or to another reply) */
+async function addReply(postId, parentId, authorId, authorUsername, text) {
+  const { data, error } = await _sb.from("comments")
+    .insert({
+      post_id: postId,
+      parent_id: parentId,
+      author_id: authorId,
+      author_username: authorUsername,
+      text: text
+    })
+    .select()
+    .single();
+  if (error) { console.error(error); return null; }
+  return data;
+}
+
+/* Fetch all comments for a post (flat list) */
+async function getAllCommentsFlat(postId) {
+  const { data, error } = await _sb.from("comments")
+    .select("*")
+    .eq("post_id", postId)
+    .order("created_at", { ascending: true });
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+/* Build a nested tree from a flat comment list */
+function buildCommentTree(flatComments) {
+  const byId = {};
+  const roots = [];
+
+  flatComments.forEach(function(c) {
+    byId[c.id] = Object.assign({}, c, { children: [] });
+  });
+
+  flatComments.forEach(function(c) {
+    if (c.parent_id && byId[c.parent_id]) {
+      byId[c.parent_id].children.push(byId[c.id]);
+    } else {
+      roots.push(byId[c.id]);
+    }
+  });
+
+  // Sort each level: newest first
+  function sortLevel(list) {
+    list.sort(function(a, b) {
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+    list.forEach(function(c) { sortLevel(c.children); });
+  }
+  sortLevel(roots);
+
+  return roots;
+}
+
+/* Fetch all usernames for @mention autocomplete */
+async function getAllUsernames() {
+  const { data, error } = await _sb.from("profiles").select("username");
+  if (error) { console.error(error); return []; }
+  return (data || []).map(function(p) { return p.username; });
+}
+
+/* Parse @mentions in text and convert to clickable links (returns HTML) */
+function renderTextWithMentions(text) {
+  const escaped = escapeHTML(text);
+  // Match @username (letters, numbers, underscores, 3-30 chars)
+  return escaped.replace(/@([A-Za-z0-9_]{3,30})/g, function(match, username) {
+    return '<a href="profile.html?u=' + encodeURIComponent(username) + '" class="mention">@' + username + '</a>';
+  });
+}
+
+/* Expose globally */
+window.addReply                  = addReply;
+window.getAllCommentsFlat        = getAllCommentsFlat;
+window.buildCommentTree          = buildCommentTree;
+window.getAllUsernames           = getAllUsernames;
+window.renderTextWithMentions    = renderTextWithMentions;

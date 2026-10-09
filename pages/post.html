@@ -34,8 +34,9 @@
         <p>🔒 <a href="login.html">Log in</a> to join the conversation.</p>
       </div>
 
-      <form id="commentForm" class="comment-form" onsubmit="submitComment(event)" style="display:none;">
+      <form id="commentForm" class="comment-form" onsubmit="submitTopLevelComment(event)" style="display:none;">
         <textarea id="commentText" placeholder="What are your thoughts?" required minlength="1" maxlength="500" rows="3"></textarea>
+        <div class="mention-suggestions" id="mentionSuggestionsTop" style="display:none;"></div>
         <button type="submit" class="btn btn-primary" id="commentBtn">Post Comment</button>
       </form>
 
@@ -56,17 +57,18 @@
     const params = new URLSearchParams(window.location.search);
     const postId = params.get("id");
     let currentUser = null;
+    let allUsernames = [];
 
     async function init() {
       await renderNavbarAuth();
-      await attachLogoBehavior();
+      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       currentUser = await getUserProfile();
       const post = postId ? await getPost(postId) : null;
       const postDetailEl = document.getElementById("postDetail");
 
       if (!post) {
-        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html" style="color:var(--si-blue);">Go back to home →</a></div>';
+        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home →</a></div>';
         return;
       }
 
@@ -74,49 +76,118 @@
       document.title = post.title + " — SIDF";
 
       const myVotes = await getMyVotes();
-      const comments = await getComments(postId);
-      postDetailEl.innerHTML = await renderPostCard(post, comments.length, myVotes[postId]);
+      const flat = await getAllCommentsFlat(postId);
+      postDetailEl.innerHTML = await renderPostCard(post, flat.length, myVotes[postId]);
 
-      await renderComments(comments);
+      await loadAllUsernames();
+      await renderComments();
 
       if (currentUser) {
         document.getElementById("commentForm").style.display = "flex";
+        attachMentionAutocomplete("commentText", "mentionSuggestionsTop");
       } else {
         document.getElementById("commentLoginPrompt").style.display = "block";
       }
     }
 
-    async function renderComments(comments) {
-      const list = document.getElementById("commentList");
-      document.getElementById("commentCount").textContent = comments.length;
+    async function loadAllUsernames() {
+      try { allUsernames = await getAllUsernames(); }
+      catch (e) { allUsernames = []; }
+    }
 
-      if (!comments.length) {
+    async function renderComments() {
+      const list = document.getElementById("commentList");
+      const flat = await getAllCommentsFlat(postId);
+      document.getElementById("commentCount").textContent = flat.length;
+
+      if (!flat.length) {
         list.innerHTML = '<p class="empty-msg">No comments yet. Be the first to comment!</p>';
         return;
       }
 
-      const currentUserNow = currentUser || await getCurrentUser();
-      list.innerHTML = comments.map(function(c) {
-        const isAuthor = currentUserNow && c.author_id === currentUserNow.id;
-        const deleteLink = isAuthor
-          ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + c.id + '\', \'' + postId + '\')">Delete</button>'
-          : '';
-
-        const avatar = renderAvatar(c.author_username, "sm");
-        return '<div class="comment">' +
-          '<div class="comment-meta">' +
-            '<a class="comment-author" href="profile.html?u=' + encodeURIComponent(c.author_username) + '">' +
-              avatar + '<span>u/' + escapeHTML(c.author_username) + '</span>' +
-            '</a>' +
-            '<span> • ' + timeAgo(c.created_at) + '</span>' +
-            deleteLink +
-          '</div>' +
-          '<p class="comment-text">' + escapeHTML(c.text) + '</p>' +
-        '</div>';
-      }).join("");
+      const tree = buildCommentTree(flat);
+      list.innerHTML = tree.map(renderCommentNode).join("");
     }
 
-    async function submitComment(e) {
+    function renderCommentNode(comment, depth) {
+      depth = depth || 0;
+      const isAuthor = currentUser && comment.author_id === currentUser.id;
+      const avatar = renderAvatar(comment.author_username, "sm");
+      const textHTML = renderTextWithMentions(comment.text);
+      const deleteLink = isAuthor
+        ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + comment.id + '\', \'' + postId + '\')">Delete</button>'
+        : '';
+      const replyBtn = currentUser
+        ? '<button class="reply-btn" onclick="toggleReplyBox(\'' + comment.id + '\')">Reply</button>'
+        : '';
+
+      const replyBoxId = "reply-box-" + comment.id;
+
+      const childrenHTML = comment.children && comment.children.length
+        ? '<div class="comment-children">' + comment.children.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") + '</div>'
+        : '';
+
+      return '<div class="comment-thread">' +
+        '<div class="comment" data-comment-id="' + comment.id + '">' +
+          '<div class="comment-meta">' +
+            '<a class="comment-author" href="profile.html?u=' + encodeURIComponent(comment.author_username) + '">' +
+              avatar + '<span>u/' + escapeHTML(comment.author_username) + '</span>' +
+            '</a>' +
+            '<span class="comment-time"> • ' + timeAgo(comment.created_at) + '</span>' +
+            replyBtn +
+            deleteLink +
+          '</div>' +
+          '<p class="comment-text">' + textHTML + '</p>' +
+          '<div class="reply-box" id="' + replyBoxId + '" style="display:none;">' +
+            '<textarea class="reply-input" placeholder="Write a reply..." rows="2"></textarea>' +
+            '<div class="mention-suggestions" id="mention-suggestions-' + comment.id + '" style="display:none;"></div>' +
+            '<div class="reply-actions">' +
+              '<button class="btn btn-primary btn-sm" onclick="submitReply(\'' + comment.id + '\')">Post Reply</button>' +
+              '<button class="btn btn-outline btn-sm" onclick="toggleReplyBox(\'' + comment.id + '\')">Cancel</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        childrenHTML +
+      '</div>';
+    }
+
+    function toggleReplyBox(commentId) {
+      const box = document.getElementById("reply-box-" + commentId);
+      if (!box) return;
+      const isHidden = box.style.display === "none";
+      box.style.display = isHidden ? "block" : "none";
+      if (isHidden) {
+        const input = box.querySelector(".reply-input");
+        if (input) {
+          input.focus();
+          attachMentionAutocompleteToElement(input, "mention-suggestions-" + commentId);
+        }
+      }
+    }
+
+    async function submitReply(parentId) {
+      if (!currentUser) return;
+      const box = document.getElementById("reply-box-" + parentId);
+      if (!box) return;
+      const input = box.querySelector(".reply-input");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const btns = box.querySelectorAll("button");
+      btns.forEach(function(b) { b.disabled = true; });
+
+      const result = await addReply(postId, parentId, currentUser.id, currentUser.username, text);
+
+      if (!result) {
+        alert("Could not post reply. Please try again.");
+        btns.forEach(function(b) { b.disabled = false; });
+        return;
+      }
+
+      await renderComments();
+    }
+
+    async function submitTopLevelComment(e) {
       e.preventDefault();
       if (!currentUser) return;
 
@@ -132,15 +203,101 @@
       btn.disabled = false;
       btn.textContent = "Post Comment";
       document.getElementById("commentText").value = "";
+      document.getElementById("mentionSuggestionsTop").style.display = "none";
 
-      const comments = await getComments(postId);
-      await renderComments(comments);
+      await renderComments();
     }
 
     window.reloadComments = async function() {
-      const comments = await getComments(postId);
-      await renderComments(comments);
+      await renderComments();
     };
+
+    /* ---------- @MENTION AUTOCOMPLETE ---------- */
+    function attachMentionAutocomplete(textareaId, suggestionsId) {
+      const ta = document.getElementById(textareaId);
+      if (!ta) return;
+      attachMentionAutocompleteToElement(ta, suggestionsId);
+    }
+
+    function attachMentionAutocompleteToElement(ta, suggestionsId) {
+      if (ta.dataset.mentionAttached) return;
+      ta.dataset.mentionAttached = "1";
+
+      ta.addEventListener("input", function() {
+        updateMentionSuggestions(ta, suggestionsId);
+      });
+      ta.addEventListener("keydown", function(e) {
+        const box = document.getElementById(suggestionsId);
+        if (!box || box.style.display === "none") return;
+        if (e.key === "Enter" && box.dataset.activeIndex !== undefined) {
+          const items = box.querySelectorAll(".mention-item");
+          const idx = parseInt(box.dataset.activeIndex, 10);
+          if (items[idx]) {
+            e.preventDefault();
+            items[idx].click();
+          }
+        }
+      });
+    }
+
+    function updateMentionSuggestions(ta, suggestionsId) {
+      const box = document.getElementById(suggestionsId);
+      if (!box) return;
+
+      const value = ta.value;
+      const caret = ta.selectionStart;
+      const before = value.slice(0, caret);
+      const match = before.match(/@([A-Za-z0-9_]*)$/);
+
+      if (!match) {
+        box.style.display = "none";
+        return;
+      }
+
+      const query = match[1].toLowerCase();
+      const candidates = allUsernames
+        .filter(function(u) { return u.toLowerCase().indexOf(query) === 0 && u.toLowerCase() !== (currentUser ? currentUser.username.toLowerCase() : ""); })
+        .slice(0, 5);
+
+      if (!candidates.length) {
+        box.style.display = "none";
+        return;
+      }
+
+      box.dataset.activeIndex = "0";
+      box.innerHTML = candidates.map(function(u, i) {
+        const cls = i === 0 ? "mention-item active" : "mention-item";
+        return '<div class="' + cls + '" data-username="' + u + '">' +
+          renderAvatar(u, "sm") + '<span>u/' + escapeHTML(u) + '</span>' +
+        '</div>';
+      }).join("");
+
+      box.querySelectorAll(".mention-item").forEach(function(el, i) {
+        el.addEventListener("mouseenter", function() {
+          box.dataset.activeIndex = String(i);
+          box.querySelectorAll(".mention-item").forEach(function(x) { x.classList.remove("active"); });
+          el.classList.add("active");
+        });
+        el.addEventListener("click", function() {
+          insertMention(ta, el.dataset.username);
+          box.style.display = "none";
+        });
+      });
+
+      box.style.display = "block";
+    }
+
+    function insertMention(ta, username) {
+      const value = ta.value;
+      const caret = ta.selectionStart;
+      const before = value.slice(0, caret);
+      const after = value.slice(caret);
+      const replaced = before.replace(/@([A-Za-z0-9_]*)$/, "@" + username + " ");
+      ta.value = replaced + after;
+      ta.focus();
+      const newPos = replaced.length;
+      ta.setSelectionRange(newPos, newPos);
+    }
 
     init();
   </script>
