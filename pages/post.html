@@ -102,9 +102,12 @@
           ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + c.id + '\', \'' + postId + '\')">Delete</button>'
           : '';
 
+        const avatar = renderAvatar(c.author_username, "sm");
         return '<div class="comment">' +
           '<div class="comment-meta">' +
-            '<strong>u/' + escapeHTML(c.author_username) + '</strong>' +
+            '<a class="comment-author" href="profile.html?u=' + encodeURIComponent(c.author_username) + '">' +
+              avatar + '<span>u/' + escapeHTML(c.author_username) + '</span>' +
+            '</a>' +
             '<span> • ' + timeAgo(c.created_at) + '</span>' +
             deleteLink +
           '</div>' +

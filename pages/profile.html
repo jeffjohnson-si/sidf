@@ -1,0 +1,269 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← All Categories</a>
+      <a href="create.html" class="btn btn-primary">+ Create Post</a>
+    </div>
+  </nav>
+
+  <main class="profile-container">
+
+    <a href="javascript:history.back()" class="back-link">← Back</a>
+
+    <div id="profileContent">
+      <p class="empty-msg">Loading profile...</p>
+    </div>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const username = params.get("u");
+    const container = document.getElementById("profileContent");
+    let currentProfile = null;
+    let isOwnProfile = false;
+    let currentUserFull = null;
+
+    const COLOR_PALETTE = [
+      "#0057B8", "#00A651", "#E67E22", "#8E44AD", "#E74C3C",
+      "#16A085", "#2980B9", "#F39C12", "#E84393", "#34495E"
+    ];
+
+    async function init() {
+      await renderNavbarAuth();
+      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+
+      if (!username) {
+        container.innerHTML = '<div class="empty-msg">No user specified. <a href="home.html">Go home →</a></div>';
+        return;
+      }
+
+      currentProfile = await getUserProfileByName(username);
+      if (!currentProfile) {
+        container.innerHTML = '<div class="empty-msg">User <strong>u/' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home →</a></div>';
+        return;
+      }
+
+      currentUserFull = await getUserProfile();
+      isOwnProfile = currentUserFull && currentUserFull.id === currentProfile.id;
+
+      document.title = "u/" + currentProfile.username + " — SIDF";
+
+      await renderProfileHeader();
+      await renderProfileContent("posts");
+      attachProfileListeners();
+    }
+
+    async function renderProfileHeader() {
+      const bio = currentProfile.bio && currentProfile.bio.trim();
+      const bioHTML = bio
+        ? '<p class="profile-bio">' + escapeHTML(bio) + '</p>'
+        : (isOwnProfile ? '<p class="profile-bio empty">No bio yet — click Edit Profile to add one.</p>' : '');
+
+      const editBtn = isOwnProfile
+        ? '<button class="btn btn-primary" id="editProfileBtn">Edit Profile</button>'
+        : '';
+
+      const joinedDate = new Date(currentProfile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" });
+
+      const header = document.createElement("div");
+      header.className = "profile-header";
+      header.innerHTML =
+        renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color) +
+        '<div class="profile-header-info">' +
+          '<h1>u/' + escapeHTML(currentProfile.username) + '</h1>' +
+          '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
+          bioHTML +
+        '</div>' +
+        '<div class="profile-actions">' + editBtn + '</div>';
+
+      container.innerHTML = "";
+      container.appendChild(header);
+
+      // Tabs
+      const tabs = document.createElement("div");
+      tabs.className = "profile-tabs";
+      tabs.innerHTML =
+        '<button class="profile-tab active" data-tab="posts">Posts</button>' +
+        '<button class="profile-tab" data-tab="comments">Comments</button>';
+      container.appendChild(tabs);
+
+      // Content area
+      const content = document.createElement("div");
+      content.id = "profileTabContent";
+      container.appendChild(content);
+    }
+
+    async function renderProfileContent(tab) {
+      const content = document.getElementById("profileTabContent");
+      content.innerHTML = '<p class="empty-msg">Loading...</p>';
+
+      if (tab === "posts") {
+        const posts = await getUserPosts(currentProfile.id);
+        if (!posts.length) {
+          content.innerHTML = '<p class="empty-msg">No posts yet.</p>';
+          return;
+        }
+        const myVotes = await getMyVotes();
+        const cards = posts.map(function(p) {
+          return buildSimplePostCard(p, myVotes[p.id]);
+        });
+        content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
+      } else {
+        const comments = await getUserComments(currentProfile.id);
+        if (!comments.length) {
+          content.innerHTML = '<p class="empty-msg">No comments yet.</p>';
+          return;
+        }
+        content.innerHTML = '<div class="comment-list">' + comments.map(function(c) {
+          return '<div class="comment">' +
+            '<div class="comment-meta">' +
+              '<span>Comment on post</span>' +
+              '<span> • ' + timeAgo(c.created_at) + '</span>' +
+            '</div>' +
+            '<p class="comment-text">' + escapeHTML(c.text) + '</p>' +
+          '</div>';
+        }).join("") + '</div>';
+      }
+    }
+
+    function buildSimplePostCard(post, myVote) {
+      const cat = CATEGORIES[post.category] || { title: post.category };
+      const score = post.votes || 0;
+      let scoreClass = "vote-neutral";
+      let scoreLabel = "0";
+      if (score > 0) { scoreClass = "vote-positive"; scoreLabel = "+" + score; }
+      else if (score < 0) { scoreClass = "vote-negative"; scoreLabel = "" + score; }
+
+      const catIconSvg = (Icons && Icons[post.category]) ? Icons[post.category] : "";
+      const iconClock = (Icons && Icons.clock) ? Icons.clock : "";
+
+      return '<div class="post-card" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
+        '<div class="post-vote-col">' +
+          '<div class="post-score ' + scoreClass + '">' + scoreLabel + '</div>' +
+        '</div>' +
+        '<div class="post-content">' +
+          '<span class="post-category">' + catIconSvg + ' r/' + cat.title + '</span>' +
+          '<h4>' + escapeHTML(post.title) + '</h4>' +
+          '<p class="post-meta">' +
+            '<span>' + iconClock + ' ' + timeAgo(post.created_at) + '</span>' +
+          '</p>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function attachProfileListeners() {
+      // Tab clicks
+      document.querySelectorAll(".profile-tab").forEach(function(tab) {
+        tab.addEventListener("click", function() {
+          document.querySelectorAll(".profile-tab").forEach(function(t) { t.classList.remove("active"); });
+          tab.classList.add("active");
+          renderProfileContent(tab.dataset.tab);
+        });
+      });
+
+      // Edit button
+      const editBtn = document.getElementById("editProfileBtn");
+      if (editBtn) {
+        editBtn.addEventListener("click", showEditForm);
+      }
+    }
+
+    function showEditForm() {
+      const existing = document.getElementById("editForm");
+      if (existing) { existing.remove(); return; }
+
+      const currentColor = currentProfile.avatar_color || getAvatarColor(currentProfile.username);
+      const form = document.createElement("div");
+      form.className = "edit-profile-form";
+      form.id = "editForm";
+
+      const swatches = COLOR_PALETTE.map(function(c) {
+        const selected = c === currentColor ? " selected" : "";
+        return '<div class="color-swatch' + selected + '" data-color="' + c + '" style="background-color:' + c + ';"></div>';
+      }).join("");
+
+      form.innerHTML =
+        '<label>Bio (max 200 chars)</label>' +
+        '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself...">' +
+          escapeHTML(currentProfile.bio || "") +
+        '</textarea>' +
+        '<label>Avatar Color</label>' +
+        '<div class="color-swatches" id="colorSwatches">' + swatches + '</div>' +
+        '<div class="edit-preview">' +
+          '<span class="edit-preview-label">Preview:</span>' +
+          '<span id="avatarPreview">' + renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:10px;margin-top:20px;">' +
+          '<button class="btn btn-primary" id="saveProfileBtn">Save Changes</button>' +
+          '<button class="btn btn-outline" id="cancelProfileBtn">Cancel</button>' +
+        '</div>';
+
+      const content = document.getElementById("profileTabContent");
+      content.parentNode.insertBefore(form, content);
+
+      let selectedColor = currentColor;
+
+      document.querySelectorAll(".color-swatch").forEach(function(sw) {
+        sw.addEventListener("click", function() {
+          document.querySelectorAll(".color-swatch").forEach(function(s) { s.classList.remove("selected"); });
+          sw.classList.add("selected");
+          selectedColor = sw.dataset.color;
+          const preview = document.getElementById("avatarPreview");
+          if (preview) {
+            const letter = currentProfile.username.charAt(0).toUpperCase();
+            preview.innerHTML = '<span class="avatar avatar-lg" style="background-color:' + selectedColor + ';">' + letter + '</span>';
+          }
+        });
+      });
+
+      document.getElementById("cancelProfileBtn").addEventListener("click", function() {
+        form.remove();
+      });
+
+      document.getElementById("saveProfileBtn").addEventListener("click", async function() {
+        const bio = document.getElementById("bioInput").value.trim();
+        const btn = this;
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+
+        const result = await updateMyProfile(bio, selectedColor);
+        btn.disabled = false;
+        btn.textContent = "Save Changes";
+
+        if (!result.ok) {
+          alert("Could not save: " + result.error);
+          return;
+        }
+
+        // Reload the page to show updated profile
+        location.reload();
+      });
+    }
+
+    init();
+  </script>
+
+</body>
+</html>

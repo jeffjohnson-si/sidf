@@ -222,7 +222,6 @@ async function renderPostCard(post, commentCount, myVote) {
   if (myVote === "agree") { voteBtnLabel = "Agreed"; voteBtnClass += " voted-agree"; }
   else if (myVote === "disagree") { voteBtnLabel = "Disagreed"; voteBtnClass += " voted-disagree"; }
 
-  // Check if current user is the author
   let isAuthor = false;
   try {
     const user = await getCurrentUser();
@@ -232,6 +231,8 @@ async function renderPostCard(post, commentCount, myVote) {
   const deleteBtn = isAuthor
     ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
     : '';
+
+  const avatarHTML = renderAvatar(post.author_username, "sm");
 
   return '<div class="post-card" data-post-id="' + post.id + '">' +
     '<div class="post-vote-col">' +
@@ -247,7 +248,9 @@ async function renderPostCard(post, commentCount, myVote) {
       '</div>' +
       '<h4>' + escapeHTML(post.title) + '</h4>' +
       '<p class="post-meta">' +
-        '<span>' + Icons.user + ' u/' + escapeHTML(post.author_username) + '</span>' +
+        '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
+          avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +
+        '</a>' +
         '<span>' + Icons.clock + ' ' + timeAgo(post.created_at) + '</span>' +
         '<span>' + Icons.comment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
       '</p>' +
@@ -313,9 +316,18 @@ async function renderNavbarAuth() {
 
   const user = await getUserProfile();
 
-  if (user) {
+    if (user) {
+    // Fetch current user's custom avatar color if any
+    let navColor = null;
+    try {
+      const full = await getMyFullProfile();
+      if (full && full.avatar_color) navColor = full.avatar_color;
+    } catch (e) { /* ignore */ }
+    const avatarHTML = renderAvatar(user.username, "sm", navColor);
     block.innerHTML =
-      '<span class="user-label">u/' + escapeHTML(user.username) + '</span>' +
+      '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip">' +
+        avatarHTML + '<span>u/' + escapeHTML(user.username) + '</span>' +
+      '</a>' +
       '<button class="btn btn-outline nav-logout">Log Out</button>';
     block.querySelector(".nav-logout").onclick = async function() {
       await logOut();
@@ -458,3 +470,104 @@ async function castVoteFromPopup(postId, voteType) {
 window.openVotePopup = openVotePopup;
 window.closeVotePopup = closeVotePopup;
 window.castVoteFromPopup = castVoteFromPopup;
+/* =========================================================
+   PHASE 3 — User Profiles & Avatars
+   ========================================================= */
+
+/* Deterministic color from username (same name = same color) */
+function getAvatarColor(username) {
+  const palette = [
+    "#0057B8", /* SIDF blue */
+    "#00A651", /* SIDF green */
+    "#E67E22", /* orange */
+    "#8E44AD", /* purple */
+    "#E74C3C", /* red */
+    "#16A085", /* teal */
+    "#2980B9", /* lighter blue */
+    "#F39C12", /* amber */
+    "#E84393", /* pink */
+    "#34495E"  /* slate */
+  ];
+  if (!username) return palette[0];
+  let hash = 0;
+  for (let i = 0; i < username.length; i++) {
+    hash = ((hash << 5) - hash) + username.charCodeAt(i);
+    hash = hash & hash;
+  }
+  return palette[Math.abs(hash) % palette.length];
+}
+
+/* Render a small avatar circle with the user's first letter */
+function renderAvatar(username, size, customColor) {
+  const letter = (username || "?").charAt(0).toUpperCase();
+  const color = (customColor && customColor.trim()) ? customColor : getAvatarColor(username);
+  const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
+  return '<span class="' + cls + '" style="background-color:' + color + ';">' + letter + '</span>';
+}
+
+/* Fetch a profile by username */
+async function getUserProfileByName(username) {
+  const { data, error } = await _sb
+    .from("profiles")
+    .select("id, username, bio, avatar_color, created_at")
+    .eq("username", username)
+    .maybeSingle();
+  if (error) { console.error(error); return null; }
+  return data;
+}
+
+/* Fetch posts by a specific user id */
+async function getUserPosts(userId) {
+  const { data, error } = await _sb
+    .from("posts")
+    .select("*")
+    .eq("author_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+/* Fetch comments by a specific user id */
+async function getUserComments(userId) {
+  const { data, error } = await _sb
+    .from("comments")
+    .select("*")
+    .eq("author_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+/* Update the current user's profile */
+async function updateMyProfile(bio, avatarColor) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+  const { error } = await _sb
+    .from("profiles")
+    .update({ bio: bio, avatar_color: avatarColor })
+    .eq("id", user.id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/* Get the current user's full profile (with bio, color) */
+async function getMyFullProfile() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const { data, error } = await _sb
+    .from("profiles")
+    .select("id, username, bio, avatar_color, created_at")
+    .eq("id", user.id)
+    .single();
+  if (error) { console.error(error); return null; }
+  return data;
+}
+
+/* Expose globally */
+window.getAvatarColor         = getAvatarColor;
+window.renderAvatar           = renderAvatar;
+window.getUserProfileByName   = getUserProfileByName;
+window.getUserPosts           = getUserPosts;
+window.getUserComments        = getUserComments;
+window.updateMyProfile        = updateMyProfile;
+window.getMyFullProfile       = getMyFullProfile;
