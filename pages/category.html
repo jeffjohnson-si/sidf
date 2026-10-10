@@ -84,6 +84,7 @@
       const latest = posts.slice();
 
       await renderPostList(trending, "trending");
+      if (typeof hydrateSaveButtons === "function") setTimeout(hydrateSaveButtons, 100);
       await renderPostList(latest, "latest");
     }
     init();

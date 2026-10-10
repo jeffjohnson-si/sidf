@@ -111,13 +111,16 @@ async function getPost(id) {
 }
 
 async function addPost(info) {
+  const insertData = {
+    category: info.category,
+    title: info.title,
+    author_id: info.author_id,
+    author_username: info.author_username
+  };
+  if (info.image_url) insertData.image_url = info.image_url;
+
   const { data, error } = await _sb.from("posts")
-    .insert({
-      category: info.category,
-      title: info.title,
-      author_id: info.author_id,
-      author_username: info.author_username
-    })
+    .insert(insertData)
     .select()
     .single();
   if (error) { console.error(error); return null; }
@@ -311,9 +314,13 @@ async function renderPostCard(post, commentCount, myVote) {
     '<div class="post-content" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
       '<div class="post-header">' +
         categoryBadge(post.category) +
-        deleteBtn +
+        '<div class="post-header-actions">' +
+          buildSaveButton(post.id) +
+          deleteBtn +
+        '</div>' +
       '</div>' +
       '<h4>' + escapeHTML(post.title) + '</h4>' +
+      (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
       '<p class="post-meta">' +
         '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
           avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +
@@ -1083,3 +1090,217 @@ window.toggleNotifDropdown   = toggleNotifDropdown;
 window.closeNotifDropdown    = closeNotifDropdown;
 window.markAllReadAndReload  = markAllReadAndReload;
 window.openNotification      = openNotification;
+
+/* =========================================================
+   IMAGE UPLOAD
+   ========================================================= */
+
+async function uploadImage(file) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Validate size (5 MB)
+  if (file.size > 5 * 1024 * 1024) {
+    return { ok: false, error: "Image must be under 5 MB" };
+  }
+
+  // Validate type
+  const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+  if (!allowed.includes(file.type)) {
+    return { ok: false, error: "Only JPG, PNG, GIF, or WebP images are allowed" };
+  }
+
+  // Generate unique filename: userId-timestamp.ext
+  const ext = file.name.split('.').pop().toLowerCase() || "jpg";
+  const fileName = user.id + "-" + Date.now() + "." + ext;
+
+  const { data, error } = await _sb.storage
+    .from("post-images")
+    .upload(fileName, file, {
+      cacheControl: "3600",
+      upsert: false
+    });
+
+  if (error) {
+    console.error("Upload failed:", error);
+    return { ok: false, error: error.message };
+  }
+
+  // Get the public URL
+  const { data: urlData } = _sb.storage
+    .from("post-images")
+    .getPublicUrl(fileName);
+
+  return { ok: true, url: urlData.publicUrl, path: fileName };
+}
+
+async function deleteImage(path) {
+  if (!path) return;
+  const { error } = await _sb.storage.from("post-images").remove([path]);
+  if (error) console.error("Image delete failed:", error);
+}
+
+window.uploadImage = uploadImage;
+window.deleteImage = deleteImage;
+
+/* ---------- LIGHTBOX ---------- */
+function openLightbox(url) {
+  if (!url) return;
+  var overlay = document.createElement('div');
+  overlay.className = 'lightbox-overlay';
+  overlay.onclick = function(e) { if (e.target === overlay) closeLightbox(); };
+  overlay.innerHTML = '<button class="lightbox-close" onclick="closeLightbox()">×</button>' + '<img class="lightbox-image" src="' + url + '" alt="">';
+  document.body.appendChild(overlay);
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeLightbox(); });
+}
+function closeLightbox() {
+  var el = document.querySelector('.lightbox-overlay');
+  if (el) el.remove();
+}
+window.openLightbox = openLightbox;
+window.closeLightbox = closeLightbox;
+
+/* =========================================================
+   SAVE / BOOKMARK POSTS
+   ========================================================= */
+
+async function savePost(postId) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  const { error } = await _sb.from("saves").insert({
+    user_id: user.id,
+    post_id: postId
+  });
+  if (error) {
+    console.error("Save failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+async function unsavePost(postId) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  const { error } = await _sb.from("saves")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("post_id", postId);
+  if (error) {
+    console.error("Unsave failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+async function toggleSavePost(postId, event) {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
+  const user = await getCurrentUser();
+  if (!user) {
+    window.location.href = "login.html";
+    return;
+  }
+
+  const currentlySaved = await isPostSaved(postId);
+
+  if (currentlySaved) {
+    await unsavePost(postId);
+  } else {
+    await savePost(postId);
+  }
+
+  // Update the button visually
+  const btn = document.querySelector('.save-btn[data-post-id="' + postId + '"]');
+  if (btn) {
+    const nowSaved = !currentlySaved;
+    if (nowSaved) {
+      btn.classList.add("saved");
+      btn.title = "Remove from saved";
+    } else {
+      btn.classList.remove("saved");
+      btn.title = "Save this post";
+    }
+  }
+}
+
+async function isPostSaved(postId) {
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const { data, error } = await _sb.from("saves")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("post_id", postId)
+    .maybeSingle();
+  if (error) return false;
+  return !!data;
+}
+
+async function getMySavedPostIds() {
+  const user = await getCurrentUser();
+  if (!user) return {};
+  const { data, error } = await _sb.from("saves")
+    .select("post_id")
+    .eq("user_id", user.id);
+  if (error) { console.error(error); return {}; }
+  const map = {};
+  (data || []).forEach(function(s) { map[s.post_id] = true; });
+  return map;
+}
+
+async function getMySavedPosts() {
+  const user = await getCurrentUser();
+  if (!user) return [];
+  const { data: saves, error } = await _sb.from("saves")
+    .select("post_id, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) { console.error(error); return []; }
+  if (!saves || !saves.length) return [];
+
+  const postIds = saves.map(function(s) { return s.post_id; });
+  const { data: posts, error: pErr } = await _sb.from("posts")
+    .select("*").in("id", postIds);
+  if (pErr) { console.error(pErr); return []; }
+
+  // Preserve save order (newest saves first)
+  const byId = {};
+  (posts || []).forEach(function(p) { byId[p.id] = p; });
+  return saves.map(function(s) { return byId[s.post_id]; }).filter(Boolean);
+}
+
+window.savePost            = savePost;
+window.unsavePost          = unsavePost;
+window.toggleSavePost      = toggleSavePost;
+window.isPostSaved         = isPostSaved;
+window.getMySavedPostIds   = getMySavedPostIds;
+window.getMySavedPosts     = getMySavedPosts;
+
+/* ---------- SAVE BUTTON RENDERER ---------- */
+function buildSaveButton(postId) {
+  return '<button class="save-btn" data-post-id="' + postId + '" title="Save this post" onclick="toggleSavePost(\'' + postId + '\', event)">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>' +
+    '</svg>' +
+  '</button>';
+}
+
+async function hydrateSaveButtons() {
+  const user = await getCurrentUser();
+  if (!user) return;
+  const saved = await getMySavedPostIds();
+  document.querySelectorAll('.save-btn').forEach(function(btn) {
+    const postId = btn.dataset.postId;
+    if (saved[postId]) {
+      btn.classList.add("saved");
+      btn.title = "Remove from saved";
+    }
+  });
+}
+
+window.buildSaveButton    = buildSaveButton;
+window.hydrateSaveButtons = hydrateSaveButtons;

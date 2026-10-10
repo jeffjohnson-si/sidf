@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Create Post — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
@@ -29,7 +30,7 @@
       <h1 class="page-title">Create a Post</h1>
       <p class="page-subtitle">Sharing as <strong id="postingAs"></strong></p>
 
-      <form id="createForm" class="create-form" onsubmit="submitPost(event)">
+      <form id="createForm" class="create-form">
 
         <label for="catSelect">Category</label>
         <select id="catSelect" required>
@@ -47,6 +48,17 @@
 
         <label for="titleInput">Title</label>
         <input type="text" id="titleInput" placeholder="What's on your mind?" required minlength="4" maxlength="140">
+
+        <label>Image (optional)</label>
+        <div class="image-upload-area" id="imageUploadArea">
+          <input type="file" id="imageInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
+          <button type="button" class="btn btn-outline" id="pickImageBtn">Choose Image</button>
+          <span class="image-upload-hint">Max 5 MB · JPG, PNG, GIF, WebP</span>
+        </div>
+        <div class="image-preview-wrap" id="imagePreviewWrap" style="display:none;">
+          <img id="imagePreview" class="image-preview" alt="Preview">
+          <button type="button" class="image-remove-btn" id="removeImageBtn">✕ Remove</button>
+        </div>
 
         <div id="errorMsg" class="auth-error" style="display:none;"></div>
 
@@ -66,12 +78,15 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js"></script>
-  <script src="../js/icons.js"></script>`n  <script src="../js/app.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/app.js"></script>
   <script>
     let currentUser = null;
+    let selectedImageFile = null;
 
     async function init() {
       await renderNavbarAuth();
+      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       currentUser = await getUserProfile();
 
@@ -87,41 +102,114 @@
 
       const preselect = new URLSearchParams(window.location.search).get("cat");
       if (preselect) document.getElementById("catSelect").value = preselect;
+
+      setupImageUpload();
+      setupSubmitHandler();
     }
 
-    async function submitPost(e) {
-      e.preventDefault();
-      if (!currentUser) return;
-
-      const category = document.getElementById("catSelect").value;
-      const title = document.getElementById("titleInput").value.trim();
+    function setupImageUpload() {
+      const pickBtn = document.getElementById("pickImageBtn");
+      const fileInput = document.getElementById("imageInput");
+      const previewWrap = document.getElementById("imagePreviewWrap");
+      const previewImg = document.getElementById("imagePreview");
+      const removeBtn = document.getElementById("removeImageBtn");
       const errEl = document.getElementById("errorMsg");
-      errEl.style.display = "none";
 
-      if (!category || !title) return;
+      if (!pickBtn) return;
 
-      const btn = document.getElementById("submitBtn");
-      btn.disabled = true;
-      btn.textContent = "Posting...";
+      pickBtn.addEventListener("click", function() { fileInput.click(); });
 
-      const post = await addPost({
-        category: category,
-        title: title,
-        author_id: currentUser.id,
-        author_username: currentUser.username
+      fileInput.addEventListener("change", function(e) {
+        const file = e.target.files && e.target.files[0];
+        errEl.style.display = "none";
+
+        if (!file) return;
+
+        if (file.size > 5 * 1024 * 1024) {
+          errEl.textContent = "Image must be under 5 MB";
+          errEl.style.display = "block";
+          fileInput.value = "";
+          return;
+        }
+
+        const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+        if (allowed.indexOf(file.type) === -1) {
+          errEl.textContent = "Only JPG, PNG, GIF, or WebP images allowed";
+          errEl.style.display = "block";
+          fileInput.value = "";
+          return;
+        }
+
+        selectedImageFile = file;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          previewImg.src = ev.target.result;
+          previewWrap.style.display = "block";
+        };
+        reader.readAsDataURL(file);
       });
 
-      btn.disabled = false;
-      btn.textContent = "Post to SIDF";
+      removeBtn.addEventListener("click", function() {
+        selectedImageFile = null;
+        fileInput.value = "";
+        previewWrap.style.display = "none";
+        previewImg.src = "";
+      });
+    }
 
-      if (!post) {
-        errEl.textContent = "Something went wrong. Please try again.";
-        errEl.style.display = "block";
-        return;
-      }
+    function setupSubmitHandler() {
+      const form = document.getElementById("createForm");
+      if (!form) return;
 
-      document.getElementById("createForm").style.display = "none";
-      document.getElementById("successMsg").style.display = "block";
+      form.addEventListener("submit", async function(e) {
+        e.preventDefault();
+        if (!currentUser) return;
+
+        const category = document.getElementById("catSelect").value;
+        const title = document.getElementById("titleInput").value.trim();
+        const errEl = document.getElementById("errorMsg");
+        errEl.style.display = "none";
+
+        if (!category || !title) return;
+
+        const btn = document.getElementById("submitBtn");
+        btn.disabled = true;
+
+        let imageUrl = null;
+        if (selectedImageFile) {
+          btn.textContent = "Uploading image...";
+          const uploadRes = await uploadImage(selectedImageFile);
+          if (!uploadRes.ok) {
+            errEl.textContent = uploadRes.error;
+            errEl.style.display = "block";
+            btn.disabled = false;
+            btn.textContent = "Post to SIDF";
+            return;
+          }
+          imageUrl = uploadRes.url;
+        }
+
+        btn.textContent = "Posting...";
+        const post = await addPost({
+          category: category,
+          title: title,
+          author_id: currentUser.id,
+          author_username: currentUser.username,
+          image_url: imageUrl
+        });
+
+        btn.disabled = false;
+        btn.textContent = "Post to SIDF";
+
+        if (!post) {
+          errEl.textContent = "Something went wrong. Please try again.";
+          errEl.style.display = "block";
+          return;
+        }
+
+        document.getElementById("createForm").style.display = "none";
+        document.getElementById("successMsg").style.display = "block";
+      });
     }
 
     init();

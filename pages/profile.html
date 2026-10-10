@@ -104,8 +104,12 @@
       // Tabs
       const tabs = document.createElement("div");
       tabs.className = "profile-tabs";
+      const savedTabHTML = isOwnProfile
+        ? '<button class="profile-tab" data-tab="saved">Saved</button>'
+        : '';
       tabs.innerHTML =
         '<button class="profile-tab active" data-tab="posts">Posts</button>' +
+        savedTabHTML +
         '<button class="profile-tab" data-tab="comments">Comments</button>';
       container.appendChild(tabs);
 
@@ -123,6 +127,17 @@
         const posts = await getUserPosts(currentProfile.id);
         if (!posts.length) {
           content.innerHTML = '<p class="empty-msg">No posts yet.</p>';
+          return;
+        }
+        const myVotes = await getMyVotes();
+        const cards = posts.map(function(p) {
+          return buildSimplePostCard(p, myVotes[p.id]);
+        });
+        content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
+      } else if (tab === "saved") {
+        const posts = await getMySavedPosts();
+        if (!posts.length) {
+          content.innerHTML = '<p class="empty-msg">No saved posts yet. Bookmark posts you want to revisit!</p>';
           return;
         }
         const myVotes = await getMyVotes();

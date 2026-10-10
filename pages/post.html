@@ -78,6 +78,7 @@
       const myVotes = await getMyVotes();
       const flat = await getAllCommentsFlat(postId);
       postDetailEl.innerHTML = await renderPostCard(post, flat.length, myVotes[postId]);
+      if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
 
       await loadAllUsernames();
       await renderComments();

@@ -240,6 +240,7 @@
         return buildPostCardHTML(p, allComments[p.id] || 0, allVotes[p.id], currentUserCache);
       });
       container.innerHTML = cards.join("");
+      if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
     }
 
     function buildPostCardHTML(post, commentCount, myVote, currentUser) {
@@ -279,7 +280,10 @@
         '<div class="post-content" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
           '<div class="post-header">' +
             '<span class="post-category">' + catIconSvg + ' r/' + cat.title + '</span>' +
-            deleteBtn +
+            '<div class="post-header-actions">' +
+              buildSaveButton(post.id) +
+              deleteBtn +
+            '</div>' +
           '</div>' +
           '<h4>' + escapeHTML(post.title) + '</h4>' +
           '<p class="post-meta">' +
