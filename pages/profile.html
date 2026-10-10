@@ -90,7 +90,7 @@
       const header = document.createElement("div");
       header.className = "profile-header";
       header.innerHTML =
-        renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color) +
+        renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) +
         '<div class="profile-header-info">' +
           '<h1>u/' + escapeHTML(currentProfile.username) + '</h1>' +
           '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
@@ -219,16 +219,28 @@
         return '<div class="color-swatch' + selected + '" data-color="' + c + '" style="background-color:' + c + ';"></div>';
       }).join("");
 
+      const hasCustomAvatar = currentProfile.avatar_url && currentProfile.avatar_url.trim();
+
       form.innerHTML =
+        '<label>Profile Picture</label>' +
+        '<div class="avatar-upload-row">' +
+          '<div id="avatarLargePreview">' + renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) + '</div>' +
+          '<div class="avatar-upload-actions">' +
+            '<input type="file" id="avatarFileInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">' +
+            '<button type="button" class="btn btn-outline" id="pickAvatarBtn">Choose Picture</button>' +
+            (hasCustomAvatar ? '<button type="button" class="btn btn-outline" id="removeAvatarBtn">Remove Picture</button>' : '') +
+            '<span class="avatar-upload-hint">Max 2 MB · Square recommended</span>' +
+          '</div>' +
+        '</div>' +
         '<label>Bio (max 200 chars)</label>' +
         '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself...">' +
           escapeHTML(currentProfile.bio || "") +
         '</textarea>' +
-        '<label>Avatar Color</label>' +
+        '<label>Avatar Color (used when no picture is set)</label>' +
         '<div class="color-swatches" id="colorSwatches">' + swatches + '</div>' +
         '<div class="edit-preview">' +
           '<span class="edit-preview-label">Preview:</span>' +
-          '<span id="avatarPreview">' + renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color) + '</span>' +
+          '<span id="avatarPreview">' + renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) + '</span>' +
         '</div>' +
         '<div style="display:flex;gap:10px;margin-top:20px;">' +
           '<button class="btn btn-primary" id="saveProfileBtn">Save Changes</button>' +
@@ -239,6 +251,8 @@
       content.parentNode.insertBefore(form, content);
 
       let selectedColor = currentColor;
+      let newAvatarFile = null;
+      let avatarRemoved = false;
 
       document.querySelectorAll(".color-swatch").forEach(function(sw) {
         sw.addEventListener("click", function() {
@@ -246,12 +260,66 @@
           sw.classList.add("selected");
           selectedColor = sw.dataset.color;
           const preview = document.getElementById("avatarPreview");
-          if (preview) {
+          if (preview && !newAvatarFile && !currentProfile.avatar_url) {
             const letter = currentProfile.username.charAt(0).toUpperCase();
             preview.innerHTML = '<span class="avatar avatar-lg" style="background-color:' + selectedColor + ';">' + letter + '</span>';
           }
         });
       });
+
+      // --- Profile picture upload handlers ---
+      const pickAvatarBtn = document.getElementById("pickAvatarBtn");
+      const avatarFileInput = document.getElementById("avatarFileInput");
+      const removeAvatarBtn = document.getElementById("removeAvatarBtn");
+      const avatarLargePreview = document.getElementById("avatarLargePreview");
+      const errEl = document.getElementById("errorMsg");
+
+      if (pickAvatarBtn && avatarFileInput) {
+        pickAvatarBtn.addEventListener("click", function() { avatarFileInput.click(); });
+
+        avatarFileInput.addEventListener("change", function(e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+
+          if (file.size > 2 * 1024 * 1024) {
+            alert("Image must be under 2 MB");
+            avatarFileInput.value = "";
+            return;
+          }
+
+          const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+          if (allowed.indexOf(file.type) === -1) {
+            alert("Only JPG, PNG, GIF, or WebP images allowed");
+            avatarFileInput.value = "";
+            return;
+          }
+
+          newAvatarFile = file;
+          avatarRemoved = false;
+
+          const reader = new FileReader();
+          reader.onload = function(ev) {
+            const html = '<span class="avatar avatar-lg avatar-img-wrap"><img src="' + ev.target.result + '" class="avatar-img"></span>';
+            if (avatarLargePreview) avatarLargePreview.innerHTML = html;
+            const preview = document.getElementById("avatarPreview");
+            if (preview) preview.innerHTML = html;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (removeAvatarBtn) {
+        removeAvatarBtn.addEventListener("click", function() {
+          newAvatarFile = null;
+          avatarRemoved = true;
+          const letter = currentProfile.username.charAt(0).toUpperCase();
+          const color = selectedColor || getAvatarColor(currentProfile.username);
+          const html = '<span class="avatar avatar-lg" style="background-color:' + color + ';">' + letter + '</span>';
+          if (avatarLargePreview) avatarLargePreview.innerHTML = html;
+          const preview = document.getElementById("avatarPreview");
+          if (preview) preview.innerHTML = html;
+        });
+      }
 
       document.getElementById("cancelProfileBtn").addEventListener("click", function() {
         form.remove();
@@ -261,8 +329,30 @@
         const bio = document.getElementById("bioInput").value.trim();
         const btn = this;
         btn.disabled = true;
-        btn.textContent = "Saving...";
 
+        // Step 1: Upload avatar if selected
+        if (newAvatarFile) {
+          btn.textContent = "Uploading picture...";
+          const uploadRes = await uploadAvatar(newAvatarFile);
+          if (!uploadRes.ok) {
+            alert("Could not upload picture: " + uploadRes.error);
+            btn.disabled = false;
+            btn.textContent = "Save Changes";
+            return;
+          }
+        } else if (avatarRemoved) {
+          btn.textContent = "Removing picture...";
+          const removeRes = await removeAvatar();
+          if (!removeRes.ok) {
+            alert("Could not remove picture: " + removeRes.error);
+            btn.disabled = false;
+            btn.textContent = "Save Changes";
+            return;
+          }
+        }
+
+        // Step 2: Save bio + color
+        btn.textContent = "Saving...";
         const result = await updateMyProfile(bio, selectedColor);
         btn.disabled = false;
         btn.textContent = "Save Changes";
@@ -272,7 +362,6 @@
           return;
         }
 
-        // Reload the page to show updated profile
         location.reload();
       });
     }

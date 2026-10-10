@@ -61,6 +61,7 @@
 
     async function init() {
       await renderNavbarAuth();
+      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       currentUser = await getUserProfile();
@@ -154,7 +155,7 @@
     function renderCommentNode(comment, depth) {
       depth = depth || 0;
       const isAuthor = currentUser && comment.author_id === currentUser.id;
-      const avatar = renderAvatar(comment.author_username, "sm");
+      const avatar = renderAvatar(comment.author_username, "sm", null, (typeof getCachedAvatarUrl === "function" ? getCachedAvatarUrl(comment.author_username) : null));
       const textHTML = parseMarkdown(comment.text);
       const deleteLink = isAuthor
         ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + comment.id + '\', \'' + postId + '\')">Delete</button>'

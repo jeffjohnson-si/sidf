@@ -34,8 +34,8 @@ async function getCurrentUser() {
 async function getUserProfile() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const { data } = await _sb.from("profiles").select("username").eq("id", user.id).single();
-  return data ? { id: user.id, username: data.username, email: user.email } : null;
+  const { data } = await _sb.from("profiles").select("username, avatar_url").eq("id", user.id).single();
+  return data ? { id: user.id, username: data.username, email: user.email, avatar_url: data.avatar_url } : null;
 }
 
 async function signUp(username, email, password) {
@@ -302,7 +302,7 @@ async function renderPostCard(post, commentCount, myVote) {
     ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
     : '';
 
-  const avatarHTML = renderAvatar(post.author_username, "sm");
+  const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
 
   return '<div class="post-card" data-post-id="' + post.id + '">' +
     '<div class="post-vote-col">' +
@@ -393,11 +393,13 @@ async function renderNavbarAuth() {
   if (user) {
     // Fetch current user's custom avatar color if any
     let navColor = null;
+    let navAvatarUrl = null;
     try {
       const full = await getMyFullProfile();
       if (full && full.avatar_color) navColor = full.avatar_color;
+      if (full && full.avatar_url) navAvatarUrl = full.avatar_url;
     } catch (e) { /* ignore */ }
-    const avatarHTML = renderAvatar(user.username, "sm", navColor);
+    const avatarHTML = renderAvatar(user.username, "sm", navColor, navAvatarUrl);
 
     // Unread notification count
     let unreadCount = 0;
@@ -591,10 +593,17 @@ function getAvatarColor(username) {
 }
 
 /* Render a small avatar circle with the user's first letter */
-function renderAvatar(username, size, customColor) {
+function renderAvatar(username, size, customColor, imageUrl) {
+  const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
+
+  // If we have a real profile picture, show it
+  if (imageUrl && imageUrl.trim()) {
+    return '<span class="' + cls + ' avatar-img-wrap"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
+  }
+
+  // Fallback: letter avatar
   const letter = (username || "?").charAt(0).toUpperCase();
   const color = (customColor && customColor.trim()) ? customColor : getAvatarColor(username);
-  const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
   return '<span class="' + cls + '" style="background-color:' + color + ';">' + letter + '</span>';
 }
 
@@ -602,7 +611,7 @@ function renderAvatar(username, size, customColor) {
 async function getUserProfileByName(username) {
   const { data, error } = await _sb
     .from("profiles")
-    .select("id, username, bio, avatar_color, created_at")
+    .select("id, username, bio, avatar_color, avatar_url, created_at")
     .eq("username", username)
     .maybeSingle();
   if (error) { console.error(error); return null; }
@@ -649,7 +658,7 @@ async function getMyFullProfile() {
   if (!user) return null;
   const { data, error } = await _sb
     .from("profiles")
-    .select("id, username, bio, avatar_color, created_at")
+    .select("id, username, bio, avatar_color, avatar_url, created_at")
     .eq("id", user.id)
     .single();
   if (error) { console.error(error); return null; }
@@ -1304,3 +1313,105 @@ async function hydrateSaveButtons() {
 
 window.buildSaveButton    = buildSaveButton;
 window.hydrateSaveButtons = hydrateSaveButtons;
+
+/* =========================================================
+   PROFILE PICTURE UPLOAD
+   ========================================================= */
+
+async function uploadAvatar(file) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Validate size (2 MB)
+  if (file.size > 2 * 1024 * 1024) {
+    return { ok: false, error: "Image must be under 2 MB" };
+  }
+
+  // Validate type
+  const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+  if (allowed.indexOf(file.type) === -1) {
+    return { ok: false, error: "Only JPG, PNG, GIF, or WebP images allowed" };
+  }
+
+  // Unique filename: userId-timestamp.ext
+  const ext = file.name.split('.').pop().toLowerCase() || "jpg";
+  const fileName = user.id + "-" + Date.now() + "." + ext;
+
+  // Upload
+  const { error: uploadError } = await _sb.storage
+    .from("avatars")
+    .upload(fileName, file, {
+      cacheControl: "3600",
+      upsert: false
+    });
+
+  if (uploadError) {
+    console.error("Avatar upload failed:", uploadError);
+    return { ok: false, error: uploadError.message };
+  }
+
+  // Get public URL
+  const { data: urlData } = _sb.storage
+    .from("avatars")
+    .getPublicUrl(fileName);
+
+  // Update the profile row
+  const { error: dbError } = await _sb.from("profiles")
+    .update({ avatar_url: urlData.publicUrl })
+    .eq("id", user.id);
+
+  if (dbError) {
+    console.error("Profile update failed:", dbError);
+    return { ok: false, error: dbError.message };
+  }
+
+  return { ok: true, url: urlData.publicUrl };
+}
+
+async function removeAvatar() {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Clear the avatar_url in the profile
+  const { error } = await _sb.from("profiles")
+    .update({ avatar_url: "" })
+    .eq("id", user.id);
+
+  if (error) {
+    console.error("Avatar remove failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+window.uploadAvatar = uploadAvatar;
+window.removeAvatar = removeAvatar;
+
+/* =========================================================
+   AVATAR URL CACHE
+   Fetches all profile avatar URLs once, so post cards can use them
+   ========================================================= */
+
+let _avatarUrlCache = null;
+
+async function loadAvatarUrlCache() {
+  if (_avatarUrlCache) return _avatarUrlCache;
+  try {
+    const { data } = await _sb.from("profiles").select("username, avatar_url");
+    _avatarUrlCache = {};
+    (data || []).forEach(function(p) {
+      if (p.avatar_url) _avatarUrlCache[p.username] = p.avatar_url;
+    });
+  } catch (e) {
+    _avatarUrlCache = {};
+  }
+  return _avatarUrlCache;
+}
+
+function getCachedAvatarUrl(username) {
+  if (!_avatarUrlCache) return null;
+  return _avatarUrlCache[username] || null;
+}
+
+window.loadAvatarUrlCache = loadAvatarUrlCache;
+window.getCachedAvatarUrl = getCachedAvatarUrl;

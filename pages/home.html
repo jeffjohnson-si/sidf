@@ -98,6 +98,9 @@
         currentUserCache = await getUserProfile();
       } catch (e) { console.warn("User fetch failed:", e); }
 
+      // Load avatar URL cache (for author avatars on post cards)
+      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
+
       // Load all posts + votes
       try {
         allPosts = await getPosts();
@@ -286,6 +289,7 @@
             '</div>' +
           '</div>' +
           '<h4>' + escapeHTML(post.title) + '</h4>' +
+          (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
           '<p class="post-meta">' +
             '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
               avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +

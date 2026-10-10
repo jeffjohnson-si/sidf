@@ -78,6 +78,7 @@
 
     async function init() {
       await renderNavbarAuth();
+      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
 
       const posts = await getPosts(cat);
       const trending = sortPosts(posts, "trending");
