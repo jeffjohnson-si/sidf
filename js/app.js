@@ -184,6 +184,39 @@ async function addComment(postId, authorId, authorUsername, text) {
     .select()
     .single();
   if (error) { console.error(error); return null; }
+
+  // ---- Notifications ----
+  try {
+    // 1. Notify the post author
+    const { data: post } = await _sb.from("posts")
+      .select("author_id").eq("id", postId).single();
+    if (post && post.author_id && post.author_id !== authorId) {
+      await createNotification({
+        userId: post.author_id,
+        actorId: authorId,
+        actorUsername: authorUsername,
+        type: "comment_on_post",
+        postId: postId,
+        commentId: data.id,
+        preview: text
+      });
+    }
+
+    // 2. Notify any @mentioned users
+    const mentions = extractMentions(text);
+    for (const u of mentions) {
+      if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
+      await notifyUserByUsername(u, {
+        actorId: authorId,
+        actorUsername: authorUsername,
+        type: "mention",
+        postId: postId,
+        commentId: data.id,
+        preview: text
+      });
+    }
+  } catch (e) { console.warn("Notification trigger failed:", e); }
+
   return data;
 }
 
@@ -350,7 +383,7 @@ async function renderNavbarAuth() {
 
   const user = await getUserProfile();
 
-    if (user) {
+  if (user) {
     // Fetch current user's custom avatar color if any
     let navColor = null;
     try {
@@ -358,7 +391,19 @@ async function renderNavbarAuth() {
       if (full && full.avatar_color) navColor = full.avatar_color;
     } catch (e) { /* ignore */ }
     const avatarHTML = renderAvatar(user.username, "sm", navColor);
+
+    // Unread notification count
+    let unreadCount = 0;
+    try { unreadCount = await getUnreadNotificationCount(); } catch (e) { /* ignore */ }
+    const badgeHTML = unreadCount > 0
+      ? '<span class="notif-badge">' + (unreadCount > 99 ? "99+" : unreadCount) + '</span>'
+      : '';
+    const bellIcon = (Icons && Icons.bell) ? Icons.bell : "&#128276;";
+
     block.innerHTML =
+      '<button class="notif-bell" id="notifBell" title="Notifications">' +
+        bellIcon + badgeHTML +
+      '</button>' +
       '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip">' +
         avatarHTML + '<span>u/' + escapeHTML(user.username) + '</span>' +
       '</a>' +
@@ -367,6 +412,13 @@ async function renderNavbarAuth() {
       await logOut();
       window.location.reload();
     };
+    const bell = block.querySelector("#notifBell");
+    if (bell) {
+      bell.addEventListener("click", function(e) {
+        e.stopPropagation();
+        toggleNotifDropdown();
+      });
+    }
   } else {
     block.innerHTML =
       '<a href="login.html" class="btn btn-outline">Log In</a>' +
@@ -623,6 +675,41 @@ async function addReply(postId, parentId, authorId, authorUsername, text) {
     .select()
     .single();
   if (error) { console.error(error); return null; }
+
+  // ---- Notifications ----
+  try {
+    // 1. Notify the parent comment's author
+    const { data: parent } = await _sb.from("comments")
+      .select("author_id").eq("id", parentId).single();
+    if (parent && parent.author_id && parent.author_id !== authorId) {
+      await createNotification({
+        userId: parent.author_id,
+        actorId: authorId,
+        actorUsername: authorUsername,
+        type: "reply",
+        postId: postId,
+        commentId: data.id,
+        preview: text
+      });
+    }
+
+    // 2. Notify any @mentioned users
+    const mentions = extractMentions(text);
+    for (const u of mentions) {
+      if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
+      // Skip if this is the parent author (they already got the reply notification)
+      if (parent && parent.author_id) continue;
+      await notifyUserByUsername(u, {
+        actorId: authorId,
+        actorUsername: authorUsername,
+        type: "mention",
+        postId: postId,
+        commentId: data.id,
+        preview: text
+      });
+    }
+  } catch (e) { console.warn("Notification trigger failed:", e); }
+
   return data;
 }
 
@@ -687,3 +774,312 @@ window.getAllCommentsFlat        = getAllCommentsFlat;
 window.buildCommentTree          = buildCommentTree;
 window.getAllUsernames           = getAllUsernames;
 window.renderTextWithMentions    = renderTextWithMentions;
+
+/* =========================================================
+   MARKDOWN PARSER
+   Lightweight — supports bold, italic, links, quotes, lists, code
+   ========================================================= */
+
+function parseMarkdown(text) {
+  if (!text) return "";
+
+  // 1. Escape HTML first
+  let html = escapeHTML(text);
+
+  // 2. Convert @mentions to links (before other parsing)
+  html = html.replace(/@([A-Za-z0-9_]{3,30})/g, function(match, username) {
+    return '<a href="profile.html?u=' + encodeURIComponent(username) + '" class="mention">@' + username + '</a>';
+  });
+
+  // 3. Process line by line for lists and quotes
+  const lines = html.split(/\r?\n/);
+  const out = [];
+  let inList = false;
+  let listType = null; // "ul" or "ol"
+
+  lines.forEach(function(line) {
+    const trimmed = line.trim();
+
+    // Unordered list item
+    if (/^- /.test(trimmed)) {
+      if (!inList || listType !== "ul") {
+        if (inList) out.push("</" + listType + ">");
+        out.push('<ul class="md-list">');
+        inList = true;
+        listType = "ul";
+      }
+      out.push('<li>' + applyInlineMarkdown(trimmed.slice(2)) + '</li>');
+      return;
+    }
+
+    // Ordered list item
+    if (/^\d+\. /.test(trimmed)) {
+      if (!inList || listType !== "ol") {
+        if (inList) out.push("</" + listType + ">");
+        out.push('<ol class="md-list">');
+        inList = true;
+        listType = "ol";
+      }
+      out.push('<li>' + applyInlineMarkdown(trimmed.replace(/^\d+\. /, '')) + '</li>');
+      return;
+    }
+
+    // Close list if we were in one
+    if (inList) {
+      out.push("</" + listType + ">");
+      inList = false;
+      listType = null;
+    }
+
+    // Blockquote
+    if (/^> /.test(trimmed)) {
+      out.push('<blockquote class="md-quote">' + applyInlineMarkdown(trimmed.slice(2)) + '</blockquote>');
+      return;
+    }
+
+    // Empty line
+    if (trimmed === "") {
+      out.push("");
+      return;
+    }
+
+    // Regular paragraph line
+    out.push('<p class="md-p">' + applyInlineMarkdown(trimmed) + '</p>');
+  });
+
+  if (inList) out.push("</" + listType + ">");
+
+  return out.join("\n");
+}
+
+/* Inline markdown: bold, italic, code, links */
+function applyInlineMarkdown(text) {
+  // Bold (**text**)
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+  // Italic (*text* — but not ** which is bold)
+  text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
+
+  // Inline code (`code`)
+  text = text.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
+
+  // Links [text](url) — only allow http/https
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function(m, txt, url) {
+    return '<a href="' + url + '" target="_blank" rel="noopener" class="md-link">' + txt + '</a>';
+  });
+
+  return text;
+}
+
+/* Expose globally */
+window.parseMarkdown = parseMarkdown;
+
+/* =========================================================
+   PHASE 5 — Notifications
+   ========================================================= */
+
+/* Create a notification */
+async function createNotification(opts) {
+  // opts: { userId, actorId, actorUsername, type, postId, commentId, preview }
+  if (!opts.userId || !opts.actorId) return null;
+  // Don't notify yourself
+  if (opts.userId === opts.actorId) return null;
+
+  const { error } = await _sb.from("notifications")
+    .insert({
+      user_id: opts.userId,
+      actor_id: opts.actorId,
+      actor_username: opts.actorUsername,
+      type: opts.type,
+      post_id: opts.postId || null,
+      comment_id: opts.commentId || null,
+      preview: (opts.preview || "").slice(0, 120),
+      is_read: false
+    });
+
+  if (error) { console.error("Notification create failed:", error); return null; }
+  return { ok: true };
+}
+
+/* Fetch current user's notifications */
+async function getMyNotifications(limit) {
+  const user = await getCurrentUser();
+  if (!user) return [];
+  const { data, error } = await _sb.from("notifications")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(limit || 30);
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+/* Get unread count for current user */
+async function getUnreadNotificationCount() {
+  const user = await getCurrentUser();
+  if (!user) return 0;
+  const { count, error } = await _sb.from("notifications")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false);
+  if (error) { console.error(error); return 0; }
+  return count || 0;
+}
+
+/* Mark all of the current user's notifications as read */
+async function markAllNotificationsRead() {
+  const user = await getCurrentUser();
+  if (!user) return;
+  await _sb.from("notifications")
+    .update({ is_read: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false);
+}
+
+/* Mark one notification as read */
+async function markNotificationRead(id) {
+  await _sb.from("notifications").update({ is_read: true }).eq("id", id);
+}
+
+/* Extract @mentions from text */
+function extractMentions(text) {
+  if (!text) return [];
+  const matches = text.match(/@([A-Za-z0-9_]{3,30})/g) || [];
+  return matches.map(function(m) { return m.slice(1); });
+}
+
+/* Notify a user by username */
+async function notifyUserByUsername(username, opts) {
+  if (!username) return null;
+  const { data: target } = await _sb.from("profiles")
+    .select("id, username").eq("username", username).maybeSingle();
+  if (!target) return null;
+  return createNotification({
+    userId: target.id,
+    actorId: opts.actorId,
+    actorUsername: opts.actorUsername,
+    type: opts.type,
+    postId: opts.postId,
+    commentId: opts.commentId,
+    preview: opts.preview
+  });
+}
+
+window.createNotification          = createNotification;
+window.getMyNotifications          = getMyNotifications;
+window.getUnreadNotificationCount  = getUnreadNotificationCount;
+window.markAllNotificationsRead    = markAllNotificationsRead;
+window.markNotificationRead        = markNotificationRead;
+window.extractMentions             = extractMentions;
+window.notifyUserByUsername        = notifyUserByUsername;
+
+/* =========================================================
+   NOTIFICATION DROPDOWN
+   ========================================================= */
+
+let _notifDropdownOpen = false;
+
+async function toggleNotifDropdown() {
+  if (_notifDropdownOpen) {
+    closeNotifDropdown();
+    return;
+  }
+
+  const existing = document.getElementById("notifDropdown");
+  if (existing) existing.remove();
+
+  const user = await getCurrentUser();
+  if (!user) return;
+
+  const notifications = await getMyNotifications(20);
+
+  const dropdown = document.createElement("div");
+  dropdown.className = "notif-dropdown";
+  dropdown.id = "notifDropdown";
+
+  let itemsHTML;
+  if (!notifications.length) {
+    itemsHTML = '<div class="notif-empty">No notifications yet.</div>';
+  } else {
+    itemsHTML = notifications.map(function(n) {
+      let typeLabel = "";
+      if (n.type === "reply") typeLabel = "replied to your comment";
+      else if (n.type === "mention") typeLabel = "mentioned you";
+      else if (n.type === "comment_on_post") typeLabel = "commented on your post";
+
+      const unreadClass = n.is_read ? "" : " unread";
+      const preview = (n.preview || "").slice(0, 80);
+
+      return '<div class="notif-item' + unreadClass + '" onclick="openNotification(\'' + n.id + '\', \'' + n.post_id + '\', \'' + (n.comment_id || '') + '\')">' +
+        '<div class="notif-header">' +
+          '<strong>u/' + escapeHTML(n.actor_username) + '</strong> ' + typeLabel +
+        '</div>' +
+        '<div class="notif-preview">' + escapeHTML(preview) + '</div>' +
+        '<div class="notif-time">' + timeAgo(n.created_at) + '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  dropdown.innerHTML =
+    '<div class="notif-dropdown-header">' +
+      '<strong>Notifications</strong>' +
+      '<button class="notif-close-btn" onclick="closeNotifDropdown()">×</button>' +
+    '</div>' +
+    '<div class="notif-dropdown-body">' + itemsHTML + '</div>' +
+    (notifications.length ? '<div class="notif-dropdown-footer"><button onclick="markAllReadAndReload()">Mark all as read</button></div>' : '');
+
+  document.body.appendChild(dropdown);
+
+  const bell = document.getElementById("notifBell");
+  if (bell) {
+    const rect = bell.getBoundingClientRect();
+    let left = rect.right - 340;
+    if (left < 10) left = 10;
+    dropdown.style.position = "fixed";
+    dropdown.style.top = (rect.bottom + 8) + "px";
+    dropdown.style.left = left + "px";
+  }
+
+  _notifDropdownOpen = true;
+
+  setTimeout(() => {
+    document.addEventListener("click", closeNotifDropdownOutside, { once: true });
+  }, 0);
+}
+
+function closeNotifDropdownOutside(e) {
+  const dd = document.getElementById("notifDropdown");
+  if (dd && !dd.contains(e.target) && e.target.id !== "notifBell") {
+    closeNotifDropdown();
+  }
+}
+
+function closeNotifDropdown() {
+  const dd = document.getElementById("notifDropdown");
+  if (dd) dd.remove();
+  _notifDropdownOpen = false;
+}
+
+async function markAllReadAndReload() {
+  await markAllNotificationsRead();
+  closeNotifDropdown();
+  const bell = document.getElementById("notifBell");
+  if (bell) {
+    const badge = bell.querySelector(".notif-badge");
+    if (badge) badge.remove();
+  }
+}
+
+async function openNotification(id, postId, commentId) {
+  await markNotificationRead(id);
+  closeNotifDropdown();
+  if (!postId) return;
+  let url = "post.html?id=" + postId;
+  if (commentId) url += "&comment=" + commentId;
+  window.location.href = url;
+}
+
+window.toggleNotifDropdown   = toggleNotifDropdown;
+window.closeNotifDropdown    = closeNotifDropdown;
+window.markAllReadAndReload  = markAllReadAndReload;
+window.openNotification      = openNotification;

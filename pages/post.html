@@ -88,6 +88,47 @@
       } else {
         document.getElementById("commentLoginPrompt").style.display = "block";
       }
+
+      // Check for ?comment=ID and scroll/highlight
+      const focusCommentId = params.get("comment");
+      if (focusCommentId) {
+        setTimeout(function() { focusComment(focusCommentId); }, 300);
+      }
+    }
+
+    async function focusComment(commentId) {
+      const el = document.querySelector('[data-comment-id="' + commentId + '"]');
+      if (!el) {
+        // Try again after a moment — comments might still be loading
+        setTimeout(function() { focusComment(commentId); }, 500);
+        return;
+      }
+
+      // Expand all parent threads
+      let parent = el.closest('.comment-children');
+      while (parent) {
+        parent.style.display = "block";
+        // Update parent toggle button to "Hide replies"
+        const parentThread = parent.closest('.comment-thread');
+        const grandParent = parent.parentElement;
+        if (grandParent && grandParent.classList.contains('comment')) {
+          const parentId = grandParent.getAttribute('data-comment-id');
+          const toggleBtn = document.getElementById('toggle-' + parentId);
+          if (toggleBtn) {
+            toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
+          }
+        }
+        parent = parent.parentElement ? parent.parentElement.closest('.comment-children') : null;
+      }
+
+      // Scroll to the comment
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+
+      // Flash highlight
+      el.classList.add("notif-highlight");
+      setTimeout(function() {
+        el.classList.remove("notif-highlight");
+      }, 2400);
     }
 
     async function loadAllUsernames() {
@@ -113,7 +154,7 @@
       depth = depth || 0;
       const isAuthor = currentUser && comment.author_id === currentUser.id;
       const avatar = renderAvatar(comment.author_username, "sm");
-      const textHTML = renderTextWithMentions(comment.text);
+      const textHTML = parseMarkdown(comment.text);
       const deleteLink = isAuthor
         ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + comment.id + '\', \'' + postId + '\')">Delete</button>'
         : '';
@@ -122,10 +163,29 @@
         : '';
 
       const replyBoxId = "reply-box-" + comment.id;
+      const childrenCount = comment.children ? comment.children.length : 0;
+      const childrenId = "children-" + comment.id;
 
-      const childrenHTML = comment.children && comment.children.length
-        ? '<div class="comment-children">' + comment.children.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") + '</div>'
-        : '';
+      // Facebook-style: 1 reply shows inline, 2+ replies collapse behind "View N replies"
+      let childrenHTML = "";
+      let toggleHTML = "";
+
+      if (childrenCount === 1) {
+        // Single reply — show inline
+        childrenHTML = '<div class="comment-children">' +
+          renderCommentNode(comment.children[0], depth + 1) +
+        '</div>';
+      } else if (childrenCount >= 2) {
+        // Multiple replies — hide behind toggle
+        const label = "View " + childrenCount + " replies";
+        toggleHTML =
+          '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
+            '<span class="toggle-icon">▶</span> ' + label +
+          '</button>';
+        childrenHTML = '<div class="comment-children" id="' + childrenId + '" style="display:none;">' +
+          comment.children.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
+        '</div>';
+      }
 
       return '<div class="comment-thread">' +
         '<div class="comment" data-comment-id="' + comment.id + '">' +
@@ -146,10 +206,36 @@
               '<button class="btn btn-outline btn-sm" onclick="toggleReplyBox(\'' + comment.id + '\')">Cancel</button>' +
             '</div>' +
           '</div>' +
+          toggleHTML +
         '</div>' +
         childrenHTML +
       '</div>';
     }
+
+    // Toggle visibility of a comment's replies (Facebook-style)
+    function toggleChildren(commentId) {
+      const childrenEl = document.getElementById("children-" + commentId);
+      const toggleBtn = document.getElementById("toggle-" + commentId);
+      if (!childrenEl || !toggleBtn) return;
+
+      const isHidden = childrenEl.style.display === "none";
+      const icon = toggleBtn.querySelector(".toggle-icon");
+
+      if (isHidden) {
+        childrenEl.style.display = "block";
+        if (icon) icon.textContent = "▼";
+        // Update label to "Hide replies"
+        toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
+      } else {
+        childrenEl.style.display = "none";
+        if (icon) icon.textContent = "▶";
+        // Get count from rendered children
+        const count = childrenEl.children.length;
+        toggleBtn.innerHTML = '<span class="toggle-icon">▶</span> View ' + count + ' replies';
+      }
+    }
+
+    window.toggleChildren = toggleChildren;
 
     function toggleReplyBox(commentId) {
       const box = document.getElementById("reply-box-" + commentId);
