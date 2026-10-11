@@ -2040,3 +2040,71 @@ window.buildReportButton = buildReportButton;
 window.openReportModal = openReportModal;
 window.closeReportModal = closeReportModal;
 window.submitReport = submitReport;
+
+/* =========================================================
+   MODERATION — Admin Functions
+   ========================================================= */
+
+async function getPendingReports() {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return [];
+
+  const { data, error } = await _sb.from("reports")
+    .select("*")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+async function getAllReports() {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return [];
+
+  const { data, error } = await _sb.from("reports")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+async function resolveReport(reportId, newStatus) {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return { ok: false, error: "Not authorized" };
+
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  const { error } = await _sb.from("reports")
+    .update({
+      status: newStatus,
+      resolved_by: user.id,
+      resolved_at: new Date().toISOString()
+    })
+    .eq("id", reportId);
+
+  if (error) {
+    console.error("Resolve failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+async function getReportedContent(report) {
+  if (!report) return null;
+  const table = report.content_type === "post" ? "posts" : "comments";
+  const { data, error } = await _sb.from(table)
+    .select("*")
+    .eq("id", report.content_id)
+    .maybeSingle();
+  if (error) { console.error(error); return null; }
+  return data;
+}
+
+window.getPendingReports = getPendingReports;
+window.getAllReports = getAllReports;
+window.resolveReport = resolveReport;
+window.getReportedContent = getReportedContent;

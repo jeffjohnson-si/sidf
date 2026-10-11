@@ -2487,3 +2487,143 @@ ol.md-list { list-style: decimal; }
   border-color: var(--si-blue);
   box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.12);
 }
+
+/* =========================================================
+   ADMIN PANEL
+   ========================================================= */
+
+.admin-container {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 36px 24px;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0 24px;
+  flex-wrap: wrap;
+}
+.admin-tab {
+  padding: 8px 18px;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+  transition: var(--transition);
+}
+.admin-tab:hover { border-color: var(--si-blue); color: var(--si-blue); }
+.admin-tab.active {
+  background: #0057B8 !important;
+  border-color: #0057B8 !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+}
+
+.admin-reports {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.report-card {
+  background: #fff;
+  padding: 18px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.report-card.status-pending { border-left: 4px solid #FCD116; }
+.report-card.status-resolved { border-left: 4px solid #00A651; }
+.report-card.status-dismissed { border-left: 4px solid #8A8FA3; opacity: 0.85; }
+
+.report-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-type {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--si-blue);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.report-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.report-status-badge.status-pending { background: rgba(252, 209, 22, 0.15); color: #8A6800; }
+.report-status-badge.status-resolved { background: rgba(0, 166, 81, 0.15); color: #00A651; }
+.report-status-badge.status-dismissed { background: rgba(138, 143, 163, 0.15); color: #55596A; }
+
+.report-reason {
+  font-size: 15px;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.report-details {
+  font-size: 14px;
+  color: var(--text-soft);
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-style: italic;
+}
+.report-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.report-content-preview {
+  margin-bottom: 12px;
+}
+.report-content-inner {
+  padding: 12px 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.report-content-inner strong { display: block; margin-bottom: 6px; }
+.report-content-inner p { font-size: 13.5px; color: var(--text-soft); margin-bottom: 10px; }
+.report-content-missing {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 13px;
+}
+
+.report-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.btn-sm { padding: 6px 14px; font-size: 12.5px; }
+
+.report-resolved {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .admin-container { padding: 20px 14px; }
+  .report-card { padding: 14px 16px; }
+  .report-actions { flex-direction: column; }
+  .report-actions .btn { width: 100%; }
+}

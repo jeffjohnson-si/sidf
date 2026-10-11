@@ -1,0 +1,209 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← Home</a>
+    </div>
+  </nav>
+
+  <main class="admin-container">
+
+    <div id="adminGate" class="login-prompt" style="display:none;">
+      <h1>🔒 Admin access required</h1>
+      <p>You need admin privileges to view this page.</p>
+      <a href="home.html" class="btn btn-primary">Go Home</a>
+    </div>
+
+    <div id="adminContent" style="display:none;">
+      <h1 class="page-title">Moderation Panel</h1>
+      <p class="page-subtitle">Review reports and moderate content.</p>
+
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-tab="pending">Pending</button>
+        <button class="admin-tab" data-tab="resolved">Resolved</button>
+        <button class="admin-tab" data-tab="dismissed">Dismissed</button>
+        <button class="admin-tab" data-tab="all">All</button>
+      </div>
+
+      <div id="adminReports" class="admin-reports">
+        <p class="empty-msg">Loading reports...</p>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    let currentTab = "pending";
+    let allReports = [];
+
+    async function init() {
+      await renderNavbarAuth();
+      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+
+      const isAdmin = await isCurrentUserAdmin();
+      if (!isAdmin) {
+        document.getElementById("adminGate").style.display = "block";
+        return;
+      }
+
+      document.getElementById("adminContent").style.display = "block";
+
+      // Wire tabs
+      document.querySelectorAll(".admin-tab").forEach(function(tab) {
+        tab.addEventListener("click", function() {
+          document.querySelectorAll(".admin-tab").forEach(function(t) { t.classList.remove("active"); });
+          tab.classList.add("active");
+          currentTab = tab.dataset.tab;
+          renderReports();
+        });
+      });
+
+      await loadReports();
+    }
+
+    async function loadReports() {
+      allReports = await getAllReports();
+      renderReports();
+    }
+
+    function renderReports() {
+      const container = document.getElementById("adminReports");
+      let filtered = allReports;
+
+      if (currentTab !== "all") {
+        filtered = allReports.filter(function(r) { return r.status === currentTab; });
+      }
+
+      if (!filtered.length) {
+        container.innerHTML = '<p class="empty-msg">No ' + currentTab + ' reports.</p>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(function(r) {
+        const statusClass = "status-" + r.status;
+        const typeLabel = r.content_type === "post" ? "Post" : "Comment";
+        const timeAgoStr = timeAgo(r.created_at);
+        const isPending = r.status === "pending";
+
+        const actionsHTML = isPending
+          ? '<div class="report-actions">' +
+              '<button class="btn btn-sm btn-outline" onclick="viewReportedContent(\'' + r.id + '\')">View Content</button>' +
+              '<button class="btn btn-sm btn-primary" onclick="handleResolve(\'' + r.id + '\', \'resolved\')">Resolve</button>' +
+              '<button class="btn btn-sm btn-outline" onclick="handleResolve(\'' + r.id + '\', \'dismissed\')">Dismiss</button>' +
+            '</div>'
+          : '';
+
+        const resolvedInfo = (!isPending && r.resolved_at)
+          ? '<div class="report-resolved">' + r.status + ' ' + timeAgo(r.resolved_at) + '</div>'
+          : '';
+
+        return '<div class="report-card ' + statusClass + '" id="report-' + r.id + '">' +
+          '<div class="report-header">' +
+            '<span class="report-type">' + typeLabel + '</span>' +
+            '<span class="report-status-badge ' + statusClass + '">' + r.status + '</span>' +
+          '</div>' +
+          '<div class="report-reason"><strong>Reason:</strong> ' + escapeHTML(r.reason) + '</div>' +
+          (r.details ? '<div class="report-details"><strong>Details:</strong> ' + escapeHTML(r.details) + '</div>' : '') +
+          '<div class="report-meta">Reported by u/' + escapeHTML(r.reporter_username) + ' • ' + timeAgoStr + '</div>' +
+          '<div id="report-content-' + r.id + '" class="report-content-preview"></div>' +
+          resolvedInfo +
+          actionsHTML +
+        '</div>';
+      }).join("");
+    }
+
+    async function viewReportedContent(reportId) {
+      const report = allReports.find(function(r) { return r.id === reportId; });
+      if (!report) return;
+
+      const previewEl = document.getElementById("report-content-" + reportId);
+      if (!previewEl) return;
+
+      if (previewEl.innerHTML) {
+        previewEl.innerHTML = "";
+        return;
+      }
+
+      previewEl.innerHTML = '<p class="empty-msg">Loading content...</p>';
+      const content = await getReportedContent(report);
+
+      if (!content) {
+        previewEl.innerHTML = '<p class="report-content-missing">Content has been deleted.</p>';
+        return;
+      }
+
+      // Show preview
+      let previewHTML = "";
+      if (report.content_type === "post") {
+        previewHTML =
+          '<div class="report-content-inner">' +
+            '<strong>' + escapeHTML(content.title || "(no title)") + '</strong>' +
+            (content.content ? '<p>' + escapeHTML(content.content.slice(0, 300)) + '</p>' : '') +
+            '<a href="post.html?id=' + content.id + '" class="btn btn-sm btn-outline" target="_blank">Open Post</a>' +
+            '<button class="btn btn-sm btn-outline" onclick="adminDeleteContent(\'post\', \'' + content.id + '\', \'' + reportId + '\')">Delete Post</button>' +
+          '</div>';
+      } else {
+        previewHTML =
+          '<div class="report-content-inner">' +
+            '<p>' + escapeHTML(content.text || "(empty)") + '</p>' +
+            '<a href="post.html?id=' + content.post_id + '" class="btn btn-sm btn-outline" target="_blank">Open Post</a>' +
+            '<button class="btn btn-sm btn-outline" onclick="adminDeleteContent(\'comment\', \'' + content.id + '\', \'' + reportId + '\')">Delete Comment</button>' +
+          '</div>';
+      }
+      previewEl.innerHTML = previewHTML;
+    }
+
+    async function handleResolve(reportId, newStatus) {
+      const result = await resolveReport(reportId, newStatus);
+      if (!result.ok) {
+        alert("Failed: " + result.error);
+        return;
+      }
+      await loadReports();
+    }
+
+    async function adminDeleteContent(contentType, contentId, reportId) {
+      if (!confirm("Delete this " + contentType + "? This cannot be undone.")) return;
+
+      const table = contentType === "post" ? "posts" : "comments";
+      const { error } = await _sb.from(table).delete().eq("id", contentId);
+
+      if (error) {
+        alert("Delete failed: " + error.message);
+        return;
+      }
+
+      await resolveReport(reportId, "resolved");
+      await loadReports();
+      alert("Content deleted and report marked resolved.");
+    }
+
+    window.viewReportedContent = viewReportedContent;
+    window.handleResolve = handleResolve;
+    window.adminDeleteContent = adminDeleteContent;
+
+    init();
+  </script>
+
+</body>
+</html>
