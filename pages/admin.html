@@ -108,7 +108,9 @@
         const actionsHTML = isPending
           ? '<div class="report-actions">' +
               '<button class="btn btn-sm btn-outline" onclick="viewReportedContent(\'' + r.id + '\')">View Content</button>' +
-              '<button class="btn btn-sm btn-primary" onclick="handleResolve(\'' + r.id + '\', \'resolved\')">Resolve</button>' +
+              '<button class="btn btn-sm btn-primary" onclick="handleRemoveWarn(\'' + r.id + '\')">Remove & Warn</button>' +
+              '<button class="btn btn-sm btn-outline-warn" onclick="handleWarn(\'' + r.id + '\')">Warn Only</button>' +
+              '<button class="btn btn-sm btn-outline-danger" onclick="handleBan(\'' + r.id + '\')">Ban User</button>' +
               '<button class="btn btn-sm btn-outline" onclick="handleResolve(\'' + r.id + '\', \'dismissed\')">Dismiss</button>' +
             '</div>'
           : '';
@@ -201,6 +203,86 @@
     window.viewReportedContent = viewReportedContent;
     window.handleResolve = handleResolve;
     window.adminDeleteContent = adminDeleteContent;
+
+
+    async function handleWarn(reportId) {
+      const report = allReports.find(function(r) { return r.id === reportId; });
+      if (!report) return;
+
+      const author = await getReportedContentAuthor(report);
+      if (!author) {
+        alert("Could not find the author");
+        return;
+      }
+
+      const confirmText = "Warn user u/" + author.author_username + "?\\n\\nThis will add 1 warning. If they reach 3 warnings, they will be banned.";
+      if (!confirm(confirmText)) return;
+
+      const result = await warnUser(author.author_id, report.reason, reportId);
+      if (!result.ok) {
+        alert("Failed: " + result.error);
+        return;
+      }
+
+      if (result.banned) {
+        alert("User warned and BANNED (3 warnings reached).");
+      } else {
+        alert("User warned. Total warnings: " + result.warnings + "/3");
+      }
+
+      await loadReports();
+    }
+
+    async function handleRemoveWarn(reportId) {
+      const report = allReports.find(function(r) { return r.id === reportId; });
+      if (!report) return;
+
+      const author = await getReportedContentAuthor(report);
+      if (!author) {
+        alert("Could not find the author");
+        return;
+      }
+
+      const confirmText = "Delete this " + report.content_type + " and warn u/" + author.author_username + "?";
+      if (!confirm(confirmText)) return;
+
+      const result = await removeAndWarnUser(report.content_type, report.content_id, author.author_id, report.reason, reportId);
+      if (!result.ok) {
+        alert("Failed: " + result.error);
+        return;
+      }
+
+      if (result.banned) {
+        alert("Content removed, user warned, and BANNED (3 warnings).");
+      } else {
+        alert("Content removed and user warned. Total warnings: " + result.warnings + "/3");
+      }
+
+      await loadReports();
+    }
+
+    async function handleBan(reportId) {
+      const report = allReports.find(function(r) { return r.id === reportId; });
+      if (!report) return;
+
+      const author = await getReportedContentAuthor(report);
+      if (!author) {
+        alert("Could not find the author");
+        return;
+      }
+
+      const confirmText = "BAN user u/" + author.author_username + "?\\n\\nThis will permanently block their account. They will NOT be able to log in again.";
+      if (!confirm(confirmText)) return;
+
+      const result = await banUser(author.author_id, report.reason, reportId);
+      if (!result.ok) {
+        alert("Failed: " + result.error);
+        return;
+      }
+
+      alert("User u/" + author.author_username + " has been banned.");
+      await loadReports();
+    }
 
     init();
   </script>

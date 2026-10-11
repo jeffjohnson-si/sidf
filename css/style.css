@@ -2627,3 +2627,24 @@ ol.md-list { list-style: decimal; }
   .report-actions { flex-direction: column; }
   .report-actions .btn { width: 100%; }
 }
+
+/* Admin action buttons */
+.btn-outline-warn {
+  background: transparent;
+  border: 1.5px solid #F39C12;
+  color: #B8770F;
+  font-weight: 600;
+}
+.btn-outline-warn:hover {
+  background: rgba(243, 156, 18, 0.10);
+}
+
+.btn-outline-danger {
+  background: transparent;
+  border: 1.5px solid #E74C3C;
+  color: #C0392B;
+  font-weight: 600;
+}
+.btn-outline-danger:hover {
+  background: rgba(231, 76, 60, 0.10);
+}

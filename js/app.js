@@ -2135,3 +2135,145 @@ window.getPendingReports = getPendingReports;
 window.getAllReports = getAllReports;
 window.resolveReport = resolveReport;
 window.getReportedContent = getReportedContent;
+
+/* =========================================================
+   MODERATION — User Management
+   Warnings, bans, and admin actions
+   ========================================================= */
+
+async function warnUser(userId, reason, reportId) {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return { ok: false, error: "Not authorized" };
+
+  // Get current warnings
+  const { data: profile } = await _sb.from("profiles")
+    .select("warnings, username")
+    .eq("id", userId)
+    .single();
+  if (!profile) return { ok: false, error: "User not found" };
+
+  const newWarningCount = (profile.warnings || 0) + 1;
+  const shouldBan = newWarningCount >= 3;
+
+  // Update warnings (and ban if reached 3)
+  const updatePayload = { warnings: newWarningCount };
+  if (shouldBan) {
+    updatePayload.banned = true;
+    updatePayload.banned_at = new Date().toISOString();
+  }
+
+  const { error: updateError } = await _sb.from("profiles")
+    .update(updatePayload)
+    .eq("id", userId);
+
+  if (updateError) {
+    console.error("Warn failed:", updateError);
+    return { ok: false, error: updateError.message };
+  }
+
+  // Notify the warned user
+  try {
+    const currentUser = await getUserProfile();
+    const notifType = shouldBan ? "warning" : "warning";
+    const previewText = shouldBan
+      ? "You received a warning (" + newWarningCount + "/3). Your account has been banned."
+      : "You received a warning. Total: " + newWarningCount + "/3. Reason: " + (reason || "Community guidelines violation");
+
+    await createNotification({
+      userId: userId,
+      actorId: currentUser ? currentUser.id : userId,
+      actorUsername: "SIDF Moderators",
+      type: "warning",
+      postId: null,
+      commentId: null,
+      preview: previewText
+    });
+  } catch (e) {
+    console.warn("Warning notification failed:", e);
+  }
+
+  // Mark report as resolved
+  if (reportId) {
+    await resolveReport(reportId, "resolved");
+  }
+
+  return { ok: true, warnings: newWarningCount, banned: shouldBan };
+}
+
+async function banUser(userId, reason, reportId) {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return { ok: false, error: "Not authorized" };
+
+  const { error } = await _sb.from("profiles")
+    .update({
+      banned: true,
+      banned_at: new Date().toISOString()
+    })
+    .eq("id", userId);
+
+  if (error) {
+    console.error("Ban failed:", error);
+    return { ok: false, error: error.message };
+  }
+
+  // Notify the banned user
+  try {
+    const currentUser = await getUserProfile();
+    await createNotification({
+      userId: userId,
+      actorId: currentUser ? currentUser.id : userId,
+      actorUsername: "SIDF Moderators",
+      type: "warning",
+      postId: null,
+      commentId: null,
+      preview: "Your account has been banned for violating community guidelines."
+    });
+  } catch (e) {
+    console.warn("Ban notification failed:", e);
+  }
+
+  if (reportId) {
+    await resolveReport(reportId, "resolved");
+  }
+
+  return { ok: true };
+}
+
+async function removeAndWarnUser(contentType, contentId, userId, reason, reportId) {
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) return { ok: false, error: "Not authorized" };
+
+  // Delete the content
+  const table = contentType === "post" ? "posts" : "comments";
+  const { error: delError } = await _sb.from(table).delete().eq("id", contentId);
+  if (delError) {
+    console.error("Delete failed:", delError);
+    return { ok: false, error: delError.message };
+  }
+
+  // Warn the user
+  const warnResult = await warnUser(userId, reason, reportId);
+  return warnResult;
+}
+
+async function getReportedContentAuthor(report) {
+  if (!report) return null;
+  const table = report.content_type === "post" ? "posts" : "comments";
+  const { data, error } = await _sb.from(table)
+    .select("author_id, author_username")
+    .eq("id", report.content_id)
+    .maybeSingle();
+  if (error) { console.error(error); return null; }
+  return data;
+}
+
+async function isUserBanned(userId) {
+  const { data } = await _sb.from("profiles").select("banned").eq("id", userId).single();
+  return data ? data.banned === true : false;
+}
+
+window.warnUser = warnUser;
+window.banUser = banUser;
+window.removeAndWarnUser = removeAndWarnUser;
+window.getReportedContentAuthor = getReportedContentAuthor;
+window.isUserBanned = isUserBanned;
