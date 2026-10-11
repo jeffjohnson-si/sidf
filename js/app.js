@@ -336,6 +336,7 @@ async function renderPostCard(post, commentCount, myVote) {
           buildSaveButton(post.id) +
           editBtn +
           deleteBtn +
+          buildReportButton("post", post.id) +
         '</div>' +
       '</div>' +
       '<h4>' + escapeHTML(post.title) + '</h4>' +
@@ -665,7 +666,7 @@ async function getUserComments(userId) {
 
 /* Update the current user's profile */
 async function updateMyProfile(bio, avatarColor, displayName) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
   const updates = { bio: bio, avatar_color: avatarColor };
   if (displayName !== undefined) {
@@ -1148,7 +1149,7 @@ window.openNotification      = openNotification;
    ========================================================= */
 
 async function uploadImage(file) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   // Validate size (5 MB)
@@ -1217,7 +1218,7 @@ window.closeLightbox = closeLightbox;
    ========================================================= */
 
 async function savePost(postId) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   const { error } = await _sb.from("saves").insert({
@@ -1232,7 +1233,7 @@ async function savePost(postId) {
 }
 
 async function unsavePost(postId) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   const { error } = await _sb.from("saves")
@@ -1362,7 +1363,7 @@ window.hydrateSaveButtons = hydrateSaveButtons;
    ========================================================= */
 
 async function uploadAvatar(file) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   // Validate size (2 MB)
@@ -1412,7 +1413,7 @@ async function uploadAvatar(file) {
 }
 
 async function removeAvatar() {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   // Clear the avatar_url in the profile
@@ -1606,7 +1607,7 @@ window.fuzzyMatchUser = fuzzyMatchUser;
    ========================================================= */
 
 async function updatePost(postId, updates) {
-  const user = await getCurrentUser();
+  const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
   // Verify ownership
@@ -1862,3 +1863,180 @@ function formatViewCount(n) {
 window.incrementView = incrementView;
 window.getViewCount = getViewCount;
 window.formatViewCount = formatViewCount;
+
+/* =========================================================
+   MODERATION — Report System
+   ========================================================= */
+
+const REPORT_REASONS = [
+  "Spam or scam",
+  "Harassment or bullying",
+  "Hate speech",
+  "Misinformation",
+  "Inappropriate content",
+  "Other"
+];
+
+async function reportContent(contentType, contentId, reason, details) {
+  const user = await getUserProfile();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Check if already reported by this user
+  const { data: existing } = await _sb.from("reports")
+    .select("id")
+    .eq("reporter_id", user.id)
+    .eq("content_type", contentType)
+    .eq("content_id", contentId)
+    .eq("status", "pending")
+    .maybeSingle();
+
+  if (existing) {
+    return { ok: false, error: "You've already reported this. Our moderators will review it." };
+  }
+
+  const { error } = await _sb.from("reports").insert({
+    reporter_id: user.id,
+    reporter_username: user.username,
+    content_type: contentType,
+    content_id: contentId,
+    reason: reason,
+    details: details || null
+  });
+
+  if (error) {
+    console.error("Report failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+async function getMyReports() {
+  const user = await getCurrentUser();
+  if (!user) return [];
+  const { data, error } = await _sb.from("reports")
+    .select("*")
+    .eq("reporter_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+async function isCurrentUserAdmin() {
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const { data, error } = await _sb.from("profiles")
+    .select("is_admin")
+    .eq("id", user.id)
+    .single();
+  if (error || !data) return false;
+  return data.is_admin === true;
+}
+
+window.REPORT_REASONS = REPORT_REASONS;
+window.reportContent = reportContent;
+window.getMyReports = getMyReports;
+window.isCurrentUserAdmin = isCurrentUserAdmin;
+
+/* =========================================================
+   MODERATION — Report System
+   ========================================================= */
+
+window.reportContent = reportContent;
+window.getMyReports = getMyReports;
+window.isCurrentUserAdmin = isCurrentUserAdmin;
+
+/* =========================================================
+   REPORT BUTTON + MODAL
+   ========================================================= */
+
+function buildReportButton(contentType, contentId) {
+  return '<button class="report-btn" title="Report" onclick="event.stopPropagation(); event.preventDefault(); openReportModal(\'' + contentType + '\', \'' + contentId + '\')">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon">' +
+      '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>' +
+      '<line x1="4" y1="22" x2="4" y2="15"/>' +
+    '</svg>' +
+  '</button>';
+}
+
+async function openReportModal(contentType, contentId) {
+  // Remove any existing modal
+  const existing = document.getElementById("reportModal");
+  if (existing) existing.remove();
+
+  const user = await getCurrentUser();
+  if (!user) {
+    window.location.href = "login.html";
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "modal-overlay";
+  modal.id = "reportModal";
+
+  const reasonOptions = REPORT_REASONS.map(function(r) {
+    return '<option value="' + escapeHTML(r) + '">' + escapeHTML(r) + '</option>';
+  }).join("");
+
+  modal.innerHTML =
+    '<div class="modal-content report-modal-content">' +
+      '<div class="modal-header">' +
+        '<h3>Report ' + (contentType === "post" ? "Post" : "Comment") + '</h3>' +
+        '<button class="modal-close" onclick="closeReportModal()">×</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<label for="reportReason">Reason</label>' +
+        '<select id="reportReason">' + reasonOptions + '</select>' +
+        '<label for="reportDetails">Additional details (optional)</label>' +
+        '<textarea id="reportDetails" maxlength="500" rows="3" placeholder="Tell us more..."></textarea>' +
+        '<div id="reportError" class="auth-error" style="display:none;"></div>' +
+      '</div>' +
+      '<div class="modal-footer">' +
+        '<button class="btn btn-outline" onclick="closeReportModal()">Cancel</button>' +
+        '<button class="btn btn-primary" id="reportSubmitBtn" onclick="submitReport(\'' + contentType + '\', \'' + contentId + '\')">Submit Report</button>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(modal);
+}
+
+function closeReportModal() {
+  const modal = document.getElementById("reportModal");
+  if (modal) modal.remove();
+}
+
+async function submitReport(contentType, contentId) {
+  const reasonEl = document.getElementById("reportReason");
+  const detailsEl = document.getElementById("reportDetails");
+  const errEl = document.getElementById("reportError");
+  const btn = document.getElementById("reportSubmitBtn");
+
+  if (!reasonEl) return;
+
+  const reason = reasonEl.value;
+  const details = detailsEl ? detailsEl.value.trim() : "";
+
+  btn.disabled = true;
+  btn.textContent = "Submitting...";
+  errEl.style.display = "none";
+
+  const result = await reportContent(contentType, contentId, reason, details);
+
+  if (!result.ok) {
+    errEl.textContent = result.error;
+    errEl.style.display = "block";
+    btn.disabled = false;
+    btn.textContent = "Submit Report";
+    return;
+  }
+
+  // Success
+  btn.textContent = "Reported ✅";
+  setTimeout(function() {
+    closeReportModal();
+  }, 1000);
+}
+
+window.buildReportButton = buildReportButton;
+window.openReportModal = openReportModal;
+window.closeReportModal = closeReportModal;
+window.submitReport = submitReport;

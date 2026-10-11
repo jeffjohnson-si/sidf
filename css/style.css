@@ -2440,3 +2440,50 @@ ol.md-list { list-style: decimal; }
     margin: 0 -14px 12px !important;
   }
 }
+
+/* =========================================================
+   REPORT BUTTON + MODAL
+   ========================================================= */
+
+.report-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #8A8FA3;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 6px;
+  transition: var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.report-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.report-btn:hover {
+  background: rgba(231, 76, 60, 0.08);
+  color: #E74C3C;
+  border-color: rgba(231, 76, 60, 0.2);
+}
+
+.report-modal-content {
+  max-width: 460px;
+}
+.report-modal-content textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 80px;
+  transition: var(--transition);
+}
+.report-modal-content textarea:focus {
+  outline: none;
+  border-color: var(--si-blue);
+  box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.12);
+}
