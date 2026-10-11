@@ -89,6 +89,25 @@
       await renderPostList(latest, "latest");
     }
     init();
+  
+    // ===== NAVBAR SEARCH WIRING =====
+    (function setupNavbarSearch() {
+      const searchInput = document.getElementById("searchInput");
+      if (!searchInput) return;
+      // Don't double-wire if already has listener
+      if (searchInput.dataset.searchWired === "1") return;
+      searchInput.dataset.searchWired = "1";
+
+      searchInput.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const q = searchInput.value.trim();
+          if (q) {
+            window.location.href = "search.html?q=" + encodeURIComponent(q);
+          }
+        }
+      });
+    })();
   </script>
 
 </body>

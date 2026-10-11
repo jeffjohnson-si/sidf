@@ -1,0 +1,169 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Search — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="home.html" class="sidf-logo" id="logoLink"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <input type="text" placeholder="Search posts, authors, categories..." class="search-bar" id="searchInput">
+      <a href="create.html" class="btn btn-outline">+ Create Post</a>
+    </div>
+  </nav>
+
+  <main class="search-page-container">
+
+    <a href="javascript:history.back()" class="back-link">← Back</a>
+
+    <h1 class="page-title" id="searchTitle">Search</h1>
+    <p class="page-subtitle" id="searchSub">Loading...</p>
+
+    <div class="search-tabs" id="searchTabs" style="display:none;">
+      <button class="search-tab active" data-tab="posts" id="tabPostsBtn">Posts</button>
+      <button class="search-tab" data-tab="users" id="tabUsersBtn">Users</button>
+    </div>
+
+    <div id="tabContentPosts" class="tab-content active post-list"></div>
+    <div id="tabContentUsers" class="tab-content user-list"></div>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const query = (params.get("q") || "").trim();
+
+    let allPostMatches = [];
+    let allUserMatches = [];
+
+    async function init() {
+      await renderNavbarAuth();
+      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+
+      // Wire navbar search
+      const searchInput = document.getElementById("searchInput");
+      if (searchInput) {
+        searchInput.value = query;
+        searchInput.addEventListener("keydown", function(e) {
+          if (e.key === "Enter") {
+            const q = searchInput.value.trim();
+            if (q) window.location.href = "search.html?q=" + encodeURIComponent(q);
+          }
+        });
+      }
+
+      if (!query) {
+        document.getElementById("searchTitle").textContent = "Search";
+        document.getElementById("searchSub").textContent = "Type something in the search bar above.";
+        document.getElementById("tabContentPosts").innerHTML = '<p class="empty-msg">Enter a search term to find posts and users.</p>';
+        return;
+      }
+
+      document.getElementById("searchTitle").textContent = 'Search results for "' + query + '"';
+
+      // Load posts + users in parallel
+      const [posts, users] = await Promise.all([
+        getPosts(),
+        getUsersBySearch(query)
+      ]);
+
+      // Filter posts
+      const q = query.toLowerCase();
+      allPostMatches = posts.filter(function(p) {
+        const title = (p.title || "").toLowerCase();
+        const username = (p.author_username || "").toLowerCase();
+        const displayName = (p.author_display_name || "").toLowerCase();
+        const catKey = p.category || "";
+        const catTitle = (typeof CATEGORIES !== "undefined" && CATEGORIES[catKey]) ? CATEGORIES[catKey].title.toLowerCase() : catKey.toLowerCase();
+        return title.indexOf(q) !== -1 ||
+               catTitle.indexOf(q) !== -1 ||
+               (typeof fuzzyMatchUser === "function" && (fuzzyMatchUser(q, username) || fuzzyMatchUser(q, displayName)));
+      });
+
+      allUserMatches = users;
+
+      // Update tab labels with counts
+      document.getElementById("tabPostsBtn").textContent = "Posts (" + allPostMatches.length + ")";
+      document.getElementById("tabUsersBtn").textContent = "Users (" + allUserMatches.length + ")";
+
+      document.getElementById("searchSub").textContent =
+        (allPostMatches.length + allUserMatches.length) + " total result" +
+        ((allPostMatches.length + allUserMatches.length) === 1 ? "" : "s");
+
+      // Render both tabs
+      await renderPostsTab();
+      renderUsersTab();
+
+      // Wire tabs
+      document.getElementById("tabPostsBtn").addEventListener("click", function() { switchTab("posts"); });
+      document.getElementById("tabUsersBtn").addEventListener("click", function() { switchTab("users"); });
+
+      document.getElementById("searchTabs").style.display = "flex";
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".search-tab").forEach(function(t) { t.classList.remove("active"); });
+      document.querySelectorAll(".tab-content").forEach(function(c) { c.classList.remove("active"); });
+      document.getElementById("tab" + tab.charAt(0).toUpperCase() + tab.slice(1) + "Btn").classList.add("active");
+      document.getElementById("tabContent" + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add("active");
+    }
+
+    async function renderPostsTab() {
+      const container = document.getElementById("tabContentPosts");
+      if (!allPostMatches.length) {
+        container.innerHTML = '<p class="empty-msg">No posts match your search.</p>';
+        return;
+      }
+      const myVotes = await getMyVotes();
+      const cards = await Promise.all(allPostMatches.map(function(p) {
+        return renderPostCard(p, 0, myVotes[p.id] || null);
+      }));
+      container.innerHTML = cards.join("");
+      if (typeof hydrateSaveButtons === "function") setTimeout(hydrateSaveButtons, 100);
+    }
+
+    function renderUsersTab() {
+      const container = document.getElementById("tabContentUsers");
+      if (!allUserMatches.length) {
+        container.innerHTML = '<p class="empty-msg">No users match your search.</p>';
+        return;
+      }
+      container.innerHTML = allUserMatches.map(function(u) {
+        const display = (u.display_name || "").trim() || ("u/" + u.username);
+        const showUsername = (u.display_name || "").trim() ? '<span class="user-card-username">u/' + escapeHTML(u.username) + '</span>' : '';
+        const bio = (u.bio || "").trim() ? '<p class="user-card-bio">' + escapeHTML(u.bio.slice(0, 120)) + '</p>' : '';
+        const postCount = (u.post_count || 0);
+        const avatar = renderAvatar(u.username, "lg", u.avatar_color, u.avatar_url);
+
+        return '<a href="profile.html?u=' + encodeURIComponent(u.username) + '" class="user-card">' +
+          '<div class="user-card-avatar">' + avatar + '</div>' +
+          '<div class="user-card-info">' +
+            '<div class="user-card-name">' + escapeHTML(display) + '</div>' +
+            showUsername +
+            bio +
+            '<div class="user-card-stats">' + postCount + ' post' + (postCount === 1 ? '' : 's') + '</div>' +
+          '</div>' +
+        '</a>';
+      }).join("");
+    }
+
+    init();
+  </script>
+
+</body>
+</html>

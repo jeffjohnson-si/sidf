@@ -47,7 +47,10 @@
         </select>
 
         <label for="titleInput">Title</label>
-        <input type="text" id="titleInput" placeholder="What's on your mind?" required minlength="4" maxlength="140">
+        <input type="text" id="titleInput" placeholder="A short headline..." required minlength="4" maxlength="140">
+
+        <label for="contentInput">Content (optional, Markdown supported)</label>
+        <textarea id="contentInput" placeholder="Share your thoughts... You can use **bold**, *italic*, links, lists, and quotes." maxlength="5000" rows="6"></textarea>
 
         <label>Image (optional)</label>
         <div class="image-upload-area" id="imageUploadArea">
@@ -190,9 +193,13 @@
         }
 
         btn.textContent = "Posting...";
+        const contentInput = document.getElementById("contentInput");
+        const contentText = contentInput ? contentInput.value.trim() : "";
+
         const post = await addPost({
           category: category,
           title: title,
+          content: contentText,
           author_id: currentUser.id,
           author_username: currentUser.username,
           image_url: imageUrl
@@ -213,6 +220,25 @@
     }
 
     init();
+  
+    // ===== NAVBAR SEARCH WIRING =====
+    (function setupNavbarSearch() {
+      const searchInput = document.getElementById("searchInput");
+      if (!searchInput) return;
+      // Don't double-wire if already has listener
+      if (searchInput.dataset.searchWired === "1") return;
+      searchInput.dataset.searchWired = "1";
+
+      searchInput.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const q = searchInput.value.trim();
+          if (q) {
+            window.location.href = "search.html?q=" + encodeURIComponent(q);
+          }
+        }
+      });
+    })();
   </script>
 
 </body>

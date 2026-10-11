@@ -78,7 +78,22 @@
 
       const myVotes = await getMyVotes();
       const flat = await getAllCommentsFlat(postId);
-      postDetailEl.innerHTML = await renderPostCard(post, flat.length, myVotes[postId]);
+      // Custom render: full content on detail page
+      let html = await renderPostCard(post, flat.length, myVotes[postId]);
+      // Replace the truncated preview with full content
+      if (post.content && post.content.trim()) {
+        const fullContentHTML = '<div class="post-content-full">' + parseMarkdown(post.content) + '</div>';
+        // Find the preview paragraph and replace it
+        html = html.replace(
+          /<p class="post-content-preview">[\s\S]*?<\/p>/,
+          fullContentHTML
+        );
+      }
+      postDetailEl.innerHTML = html;
+
+      if (typeof incrementView === "function") {
+        incrementView(postId);
+      }
       if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
 
       await loadAllUsernames();
@@ -388,6 +403,25 @@
     }
 
     init();
+  
+    // ===== NAVBAR SEARCH WIRING =====
+    (function setupNavbarSearch() {
+      const searchInput = document.getElementById("searchInput");
+      if (!searchInput) return;
+      // Don't double-wire if already has listener
+      if (searchInput.dataset.searchWired === "1") return;
+      searchInput.dataset.searchWired = "1";
+
+      searchInput.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const q = searchInput.value.trim();
+          if (q) {
+            window.location.href = "search.html?q=" + encodeURIComponent(q);
+          }
+        }
+      });
+    })();
   </script>
 
 </body>

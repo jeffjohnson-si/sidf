@@ -132,6 +132,7 @@ async function addPost(info) {
     author_username: info.author_username
   };
   if (info.image_url) insertData.image_url = info.image_url;
+  if (info.content) insertData.content = info.content.slice(0, 5000);
 
   const { data, error } = await _sb.from("posts")
     .insert(insertData)
@@ -315,6 +316,9 @@ async function renderPostCard(post, commentCount, myVote) {
   const deleteBtn = isAuthor
     ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
     : '';
+  const editBtn = isAuthor
+    ? '<button class="edit-btn" title="Edit post" onclick="event.stopPropagation(); event.preventDefault(); openEditModal(\'' + post.id + '\')">Edit</button>'
+    : '';
 
   const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
 
@@ -330,10 +334,12 @@ async function renderPostCard(post, commentCount, myVote) {
         categoryBadge(post.category) +
         '<div class="post-header-actions">' +
           buildSaveButton(post.id) +
+          editBtn +
           deleteBtn +
         '</div>' +
       '</div>' +
       '<h4>' + escapeHTML(post.title) + '</h4>' +
+      (post.content ? '<p class="post-content-preview">' + escapeHTML(post.content.slice(0, 150)) + (post.content.length > 150 ? '…' : '') + '</p>' : '') +
       (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
       '<p class="post-meta">' +
         '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
@@ -341,6 +347,7 @@ async function renderPostCard(post, commentCount, myVote) {
         '</a>' +
         '<span>' + Icons.clock + ' ' + timeAgo(post.created_at) + '</span>' +
         '<span>' + Icons.comment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
+        '<span>' + Icons.user + ' ' + formatViewCount(post.views || 0) + ' view' + ((post.views || 0) === 1 ? '' : 's') + '</span>' +
       '</p>' +
     '</div>' +
   '</div>';
@@ -610,12 +617,14 @@ function getAvatarColor(username) {
 function renderAvatar(username, size, customColor, imageUrl) {
   const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
 
-  // If we have a real profile picture, show it
+  // If we have a real profile picture, show it (and make it clickable for lightbox)
   if (imageUrl && imageUrl.trim()) {
-    return '<span class="' + cls + ' avatar-img-wrap"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
+    const escapedUrl = imageUrl.replace(/'/g, "\\'");
+    const clickHandler = 'onclick="event.stopPropagation(); event.preventDefault(); openLightbox(\'' + escapedUrl + '\')"';
+    return '<span class="' + cls + ' avatar-img-wrap avatar-clickable" ' + clickHandler + ' title="View profile picture"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
   }
 
-  // Fallback: letter avatar
+  // Fallback: letter avatar (not clickable)
   const letter = (username || "?").charAt(0).toUpperCase();
   const color = (customColor && customColor.trim()) ? customColor : getAvatarColor(username);
   return '<span class="' + cls + '" style="background-color:' + color + ';">' + letter + '</span>';
@@ -1449,3 +1458,407 @@ function getCachedAvatarUrl(username) {
 
 window.loadAvatarUrlCache = loadAvatarUrlCache;
 window.getCachedAvatarUrl = getCachedAvatarUrl;
+
+/* =========================================================
+   SPEED — Posts Cache
+   Caches posts in localStorage for instant rendering
+   ========================================================= */
+
+const POSTS_CACHE_KEY = "sidf_posts_cache";
+const POSTS_CACHE_MAX_AGE = 5 * 60 * 1000; // 5 minutes
+
+function cachePostsToStorage(posts) {
+  try {
+    const payload = {
+      timestamp: Date.now(),
+      posts: posts
+    };
+    localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify(payload));
+  } catch (e) {
+    // Storage might be full or disabled — fail silently
+  }
+}
+
+function getCachedPostsFromStorage() {
+  try {
+    const raw = localStorage.getItem(POSTS_CACHE_KEY);
+    if (!raw) return null;
+    const payload = JSON.parse(raw);
+    if (!payload || !payload.timestamp) return null;
+    // Check age
+    const age = Date.now() - payload.timestamp;
+    if (age > POSTS_CACHE_MAX_AGE) return null;
+    return payload.posts || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function getPostsCached(category, options) {
+  const forceFresh = options && options.fresh;
+
+  // 1. If we have cache and not forcing fresh, use it first
+  if (!forceFresh) {
+    const cached = getCachedPostsFromStorage();
+    if (cached) {
+      // Filter by category if needed
+      if (category) {
+        return cached.filter(function(p) { return p.category === category; });
+      }
+      return cached;
+    }
+  }
+
+  // 2. Otherwise fetch fresh
+  const fresh = await getPosts(category);
+  cachePostsToStorage(fresh);
+  return fresh;
+}
+
+window.cachePostsToStorage = cachePostsToStorage;
+window.getCachedPostsFromStorage = getCachedPostsFromStorage;
+window.getPostsCached = getPostsCached;
+
+/* ---------- AUTHOR DISPLAY NAME HELPER (global) ---------- */
+function getAuthorDisplayName(post) {
+  if (!post) return "u/unknown";
+  const display = (post.author_display_name || "").trim();
+  if (display) return display;
+  return "u/" + (post.author_username || "unknown");
+}
+
+window.getAuthorDisplayName = getAuthorDisplayName;
+
+/* ---------- COMMENT DISPLAY NAME HELPER (global) ---------- */
+function getCommentDisplayName(comment) {
+  if (!comment) return "u/unknown";
+  const display = (comment.author_display_name || "").trim();
+  if (display) return display;
+  return "u/" + (comment.author_username || "unknown");
+}
+
+window.getCommentDisplayName = getCommentDisplayName;
+
+/* =========================================================
+   USER SEARCH
+   Fuzzy search users by username or display name
+   ========================================================= */
+
+function fuzzyMatchUser(query, target) {
+  if (!query || !target) return false;
+  const q = query.toLowerCase();
+  const t = target.toLowerCase();
+  if (t.indexOf(q) !== -1) return true;
+  if (q.length >= 2 && (t.startsWith(q) || t.endsWith(q))) return true;
+  return false;
+}
+
+async function getUsersBySearch(query) {
+  if (!query || !query.trim()) return [];
+  const q = query.trim().toLowerCase();
+
+  // Fetch all profiles
+  const { data, error } = await _sb.from("profiles")
+    .select("id, username, display_name, bio, avatar_url, avatar_color, created_at");
+  if (error) { console.error(error); return []; }
+  const profiles = data || [];
+
+  // Filter by fuzzy match on username or display name
+  const matches = profiles.filter(function(p) {
+    return fuzzyMatchUser(q, p.username || "") || fuzzyMatchUser(q, p.display_name || "");
+  });
+
+  // Enrich with post counts
+  if (matches.length) {
+    try {
+      const ids = matches.map(function(p) { return p.id; });
+      const { data: postData } = await _sb.from("posts")
+        .select("author_id")
+        .in("author_id", ids);
+      const counts = {};
+      (postData || []).forEach(function(p) {
+        counts[p.author_id] = (counts[p.author_id] || 0) + 1;
+      });
+      matches.forEach(function(p) {
+        p.post_count = counts[p.id] || 0;
+      });
+    } catch (e) { /* non-critical */ }
+  }
+
+  // Sort: exact display name match first, then by post count
+  matches.sort(function(a, b) {
+    const aDisp = (a.display_name || "").toLowerCase();
+    const bDisp = (b.display_name || "").toLowerCase();
+    const aExact = aDisp === q ? 1 : 0;
+    const bExact = bDisp === q ? 1 : 0;
+    if (aExact !== bExact) return bExact - aExact;
+    return (b.post_count || 0) - (a.post_count || 0);
+  });
+
+  return matches;
+}
+
+window.getUsersBySearch = getUsersBySearch;
+window.fuzzyMatchUser = fuzzyMatchUser;
+
+/* =========================================================
+   POST EDITING
+   ========================================================= */
+
+async function updatePost(postId, updates) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Verify ownership
+  const { data: post } = await _sb.from("posts")
+    .select("author_id")
+    .eq("id", postId)
+    .single();
+  if (!post) return { ok: false, error: "Post not found" };
+  if (post.author_id !== user.id) return { ok: false, error: "Not your post" };
+
+  // Build update payload
+  const payload = {};
+  if (updates.title !== undefined) payload.title = updates.title.trim();
+  if (updates.category !== undefined) payload.category = updates.category;
+  if (updates.image_url !== undefined) payload.image_url = updates.image_url;
+  if (updates.content !== undefined) payload.content = (updates.content || "").slice(0, 5000);
+
+  // Mark as edited
+  payload.edited_at = new Date().toISOString();
+
+  const { error } = await _sb.from("posts")
+    .update(payload)
+    .eq("id", postId);
+
+  if (error) {
+    console.error("Edit failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+window.updatePost = updatePost;
+
+/* =========================================================
+   EDIT POST MODAL
+   ========================================================= */
+
+async function openEditModal(postId) {
+  // Remove any existing modal
+  const existing = document.getElementById("editPostModal");
+  if (existing) existing.remove();
+
+  const post = await getPost(postId);
+  if (!post) {
+    alert("Post not found");
+    return;
+  }
+
+  // Build modal HTML
+  const modal = document.createElement("div");
+  modal.className = "modal-overlay";
+  modal.id = "editPostModal";
+
+  const categoryOptions = ["politics", "economy", "education", "sports", "jokes", "gender", "health", "news", "entertainment"]
+    .map(function(catKey) {
+      const selected = catKey === post.category ? " selected" : "";
+      const label = (typeof CATEGORIES !== "undefined" && CATEGORIES[catKey]) ? CATEGORIES[catKey].title : catKey;
+      return '<option value="' + catKey + '"' + selected + '>' + label + '</option>';
+    }).join("");
+
+  const hasImage = post.image_url && post.image_url.trim();
+  const imageHTML = hasImage
+    ? '<img src="' + post.image_url + '" class="edit-modal-image-preview" id="editImagePreview">'
+    : '<p class="edit-modal-no-image">No image attached</p>';
+
+  modal.innerHTML =
+    '<div class="modal-content">' +
+      '<div class="modal-header">' +
+        '<h3>Edit Post</h3>' +
+        '<button class="modal-close" onclick="closeEditModal()">×</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<label for="editTitleInput">Title</label>' +
+        '<input type="text" id="editTitleInput" maxlength="140" value="' + escapeHTML(post.title || "") + '">' +
+        '<label for="editCatSelect">Category</label>' +
+        '<select id="editCatSelect">' + categoryOptions + '</select>' +
+        '<label>Image</label>' +
+        '<div class="edit-modal-image-wrap">' + imageHTML + '</div>' +
+        '<div class="edit-modal-image-actions">' +
+          '<input type="file" id="editImageInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById(\'editImageInput\').click()">Change Image</button>' +
+          (hasImage ? '<button type="button" class="btn btn-outline btn-sm" onclick="removeEditImage()">Remove Image</button>' : '') +
+        '</div>' +
+        '<div id="editError" class="auth-error" style="display:none;"></div>' +
+      '</div>' +
+      '<div class="modal-footer">' +
+        '<button class="btn btn-outline" onclick="closeEditModal()">Cancel</button>' +
+        '<button class="btn btn-primary" id="editSaveBtn" onclick="saveEdit(\'' + postId + '\')">Save Changes</button>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(modal);
+
+  // Setup file input
+  let newImageFile = null;
+  let removeImage = false;
+
+  const fileInput = document.getElementById("editImageInput");
+  if (fileInput) {
+    fileInput.addEventListener("change", function(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        alert("Image must be under 5 MB");
+        fileInput.value = "";
+        return;
+      }
+      newImageFile = file;
+      removeImage = false;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const wrap = modal.querySelector(".edit-modal-image-wrap");
+        if (wrap) wrap.innerHTML = '<img src="' + ev.target.result + '" class="edit-modal-image-preview">';
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Expose state to save function
+  window._editModalState = {
+    postId: postId,
+    newImageFile: newImageFile,
+    removeImage: false
+  };
+
+  // Update state when file changes
+  const originalOnChange = fileInput ? fileInput.onchange : null;
+  window._editModalImageUpdate = function() {
+    if (window._editModalState) {
+      window._editModalState.newImageFile = newImageFile;
+      window._editModalState.removeImage = removeImage;
+    }
+  };
+}
+
+function removeEditImage() {
+  const wrap = document.querySelector(".edit-modal-image-wrap");
+  if (wrap) wrap.innerHTML = '<p class="edit-modal-no-image">No image attached</p>';
+  if (window._editModalState) {
+    window._editModalState.newImageFile = null;
+    window._editModalState.removeImage = true;
+  }
+}
+
+function closeEditModal() {
+  const modal = document.getElementById("editPostModal");
+  if (modal) modal.remove();
+  window._editModalState = null;
+}
+
+async function saveEdit(postId) {
+  const state = window._editModalState || {};
+  const titleInput = document.getElementById("editTitleInput");
+  const catSelect = document.getElementById("editCatSelect");
+  const errEl = document.getElementById("editError");
+  const saveBtn = document.getElementById("editSaveBtn");
+
+  if (!titleInput || !catSelect) return;
+
+  const title = titleInput.value.trim();
+  const category = catSelect.value;
+
+  if (!title || title.length < 4) {
+    errEl.textContent = "Title must be at least 4 characters";
+    errEl.style.display = "block";
+    return;
+  }
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = "Saving...";
+  errEl.style.display = "none";
+
+  // Handle image
+  let newImageUrl = undefined;
+  if (state.newImageFile) {
+    saveBtn.textContent = "Uploading image...";
+    const uploadRes = await uploadImage(state.newImageFile);
+    if (!uploadRes.ok) {
+      errEl.textContent = uploadRes.error;
+      errEl.style.display = "block";
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save Changes";
+      return;
+    }
+    newImageUrl = uploadRes.url;
+  } else if (state.removeImage) {
+    newImageUrl = "";
+  }
+
+  const updates = { title: title, category: category };
+  if (newImageUrl !== undefined) updates.image_url = newImageUrl;
+
+  saveBtn.textContent = "Saving...";
+  const result = await updatePost(postId, updates);
+
+  if (!result.ok) {
+    errEl.textContent = result.error;
+    errEl.style.display = "block";
+    saveBtn.disabled = false;
+    saveBtn.textContent = "Save Changes";
+    return;
+  }
+
+  closeEditModal();
+  window.location.reload();
+}
+
+window.openEditModal = openEditModal;
+window.closeEditModal = closeEditModal;
+window.saveEdit = saveEdit;
+window.removeEditImage = removeEditImage;
+
+/* =========================================================
+   VIEW COUNTER
+   ========================================================= */
+
+async function incrementView(postId) {
+  if (!postId) return;
+  try {
+    // Cooldown check (60 min per post)
+    const cooldownKey = "sidf_viewed_" + postId;
+    const lastViewed = localStorage.getItem(cooldownKey);
+    if (lastViewed) {
+      const elapsed = Date.now() - parseInt(lastViewed, 10);
+      if (elapsed < 60 * 60 * 1000) return;
+    }
+
+    // Call RPC (bypasses RLS safely)
+    const { error } = await _sb.rpc("increment_post_views", { post_id: postId });
+    if (error) {
+      console.warn("View RPC failed:", error);
+      return;
+    }
+
+    localStorage.setItem(cooldownKey, String(Date.now()));
+  } catch (e) {
+    console.warn("View increment failed:", e);
+  }
+}
+
+function getViewCount(post) {
+  if (!post) return 0;
+  return post.views || 0;
+}
+
+function formatViewCount(n) {
+  n = n || 0;
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+  return String(n);
+}
+
+window.incrementView = incrementView;
+window.getViewCount = getViewCount;
+window.formatViewCount = formatViewCount;

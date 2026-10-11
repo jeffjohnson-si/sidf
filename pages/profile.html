@@ -110,8 +110,7 @@
         : '';
       tabs.innerHTML =
         '<button class="profile-tab active" data-tab="posts">Posts</button>' +
-        savedTabHTML +
-        '<button class="profile-tab" data-tab="comments">Comments</button>';
+        savedTabHTML;
       container.appendChild(tabs);
 
       // Content area
@@ -146,21 +145,6 @@
           return buildSimplePostCard(p, myVotes[p.id]);
         });
         content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
-      } else {
-        const comments = await getUserComments(currentProfile.id);
-        if (!comments.length) {
-          content.innerHTML = '<p class="empty-msg">No comments yet.</p>';
-          return;
-        }
-        content.innerHTML = '<div class="comment-list">' + comments.map(function(c) {
-          return '<div class="comment">' +
-            '<div class="comment-meta">' +
-              '<span>Comment on post</span>' +
-              '<span> • ' + timeAgo(c.created_at) + '</span>' +
-            '</div>' +
-            '<p class="comment-text">' + escapeHTML(c.text) + '</p>' +
-          '</div>';
-        }).join("") + '</div>';
       }
     }
 
@@ -372,6 +356,25 @@
     }
 
     init();
+  
+    // ===== NAVBAR SEARCH WIRING =====
+    (function setupNavbarSearch() {
+      const searchInput = document.getElementById("searchInput");
+      if (!searchInput) return;
+      // Don't double-wire if already has listener
+      if (searchInput.dataset.searchWired === "1") return;
+      searchInput.dataset.searchWired = "1";
+
+      searchInput.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const q = searchInput.value.trim();
+          if (q) {
+            window.location.href = "search.html?q=" + encodeURIComponent(q);
+          }
+        }
+      });
+    })();
   </script>
 
 </body>
