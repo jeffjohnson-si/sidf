@@ -26,8 +26,8 @@
     <div class="welcome-card">
       <h2>Welcome to SIDF</h2>
       <p>The <strong>Solomon Islands Discussion Forum</strong> — where all topics are discussed, debated, and voted.</p>
-      <p>Log in or Sign Up to post, vote, and comment. Please be respectful — we're all here to share ideas for our communities.</p>
-      <a href="create.html" class="btn btn-primary">Start a Discussion</a>
+      <p id="welcomeMsg">Log in or Sign Up to post, vote, and comment. Please be respectful — we're all here to share ideas for our communities.</p>
+      <a href="create.html" class="btn btn-primary" id="welcomeCta">Start a Discussion</a>
     </div>
 
     <!-- STATS BAR -->
@@ -97,6 +97,29 @@
       try {
         currentUserCache = await getUserProfile();
       } catch (e) { console.warn("User fetch failed:", e); }
+
+      // Update welcome card based on login state
+      try {
+        // Wait for auth session to fully load
+        if (!currentUserCache) {
+          const { data: sessionData } = await _sb.auth.getSession();
+          if (sessionData && sessionData.session) {
+            // Session exists — retry the profile fetch
+            currentUserCache = await getUserProfile();
+          }
+        }
+        if (currentUserCache) {
+          const name = (currentUserCache.display_name || "").trim() || ("u/" + currentUserCache.username);
+          const welcomeMsg = document.getElementById("welcomeMsg");
+          const welcomeCta = document.getElementById("welcomeCta");
+          if (welcomeMsg) {
+            welcomeMsg.innerHTML = "Welcome back, <strong>" + escapeHTML(name) + "</strong>! Choose a topic below or start a discussion.";
+          }
+          if (welcomeCta) {
+            welcomeCta.textContent = "Create a Post";
+          }
+        }
+      } catch (e) { console.warn("Welcome card update failed:", e); }
 
       // Load avatar URL cache (for author avatars on post cards)
       if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
