@@ -1907,6 +1907,33 @@ async function reportContent(contentType, contentId, reason, details) {
     console.error("Report failed:", error);
     return { ok: false, error: error.message };
   }
+  
+  // === Notify the author (anonymous) ===
+  try {
+    let authorId = null;
+    if (contentType === "post") {
+      const { data: post } = await _sb.from("posts").select("author_id").eq("id", contentId).single();
+      if (post) authorId = post.author_id;
+    } else {
+      const { data: comment } = await _sb.from("comments").select("author_id").eq("id", contentId).single();
+      if (comment) authorId = comment.author_id;
+    }
+
+    if (authorId) {
+      await createNotification({
+        userId: authorId,
+        actorId: user.id,
+        actorUsername: "SIDF Moderators",
+        type: "content_reported",
+        postId: contentType === "post" ? contentId : null,
+        commentId: contentType === "comment" ? contentId : null,
+        preview: "Your " + contentType + " was reported and is under review."
+      });
+    }
+  } catch (e) {
+    console.warn("Author notification failed:", e);
+  }
+
   return { ok: true };
 }
 
