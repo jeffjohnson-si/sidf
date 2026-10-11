@@ -1961,3 +1961,18 @@ ol.md-list { list-style: decimal; }
     width: 100%;
   }
 }
+
+/* Profile username (small gray line under display name) */
+.profile-username {
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.profile-username {
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}

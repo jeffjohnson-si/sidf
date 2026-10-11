@@ -34,8 +34,8 @@ async function getCurrentUser() {
 async function getUserProfile() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const { data } = await _sb.from("profiles").select("username, avatar_url").eq("id", user.id).single();
-  return data ? { id: user.id, username: data.username, email: user.email, avatar_url: data.avatar_url } : null;
+  const { data } = await _sb.from("profiles").select("username, avatar_url, display_name").eq("id", user.id).single();
+  return data ? { id: user.id, username: data.username, email: user.email, avatar_url: data.avatar_url, display_name: data.display_name } : null;
 }
 
 async function signUp(username, email, password) {
@@ -86,6 +86,20 @@ async function getPosts(category) {
     p.votes = scores[p.id] || 0;
     p.live_score = p.votes;
   });
+
+  // Fetch author display names in one query
+  try {
+    const { data: profiles } = await _sb
+      .from("profiles")
+      .select("username, display_name");
+    const displayMap = {};
+    (profiles || []).forEach(function(p) {
+      if (p.display_name) displayMap[p.username] = p.display_name;
+    });
+    posts.forEach(function(p) {
+      p.author_display_name = displayMap[p.author_username] || "";
+    });
+  } catch (e) { /* non-critical */ }
 
   return posts;
 }
@@ -323,7 +337,7 @@ async function renderPostCard(post, commentCount, myVote) {
       (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
       '<p class="post-meta">' +
         '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
-          avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +
+          avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' +
         '</a>' +
         '<span>' + Icons.clock + ' ' + timeAgo(post.created_at) + '</span>' +
         '<span>' + Icons.comment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
@@ -414,7 +428,7 @@ async function renderNavbarAuth() {
         bellIcon + badgeHTML +
       '</button>' +
       '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip">' +
-        avatarHTML + '<span>u/' + escapeHTML(user.username) + '</span>' +
+        avatarHTML + '<span>' + escapeHTML((user.display_name || "").trim() || "u/" + user.username) + '</span>' +
       '</a>' +
       '<button class="btn btn-outline nav-logout">Log Out</button>';
     block.querySelector(".nav-logout").onclick = async function() {
@@ -611,7 +625,7 @@ function renderAvatar(username, size, customColor, imageUrl) {
 async function getUserProfileByName(username) {
   const { data, error } = await _sb
     .from("profiles")
-    .select("id, username, bio, avatar_color, avatar_url, created_at")
+    .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
     .eq("username", username)
     .maybeSingle();
   if (error) { console.error(error); return null; }
@@ -641,12 +655,16 @@ async function getUserComments(userId) {
 }
 
 /* Update the current user's profile */
-async function updateMyProfile(bio, avatarColor) {
+async function updateMyProfile(bio, avatarColor, displayName) {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Not logged in" };
+  const updates = { bio: bio, avatar_color: avatarColor };
+  if (displayName !== undefined) {
+    updates.display_name = (displayName || "").slice(0, 40);
+  }
   const { error } = await _sb
     .from("profiles")
-    .update({ bio: bio, avatar_color: avatarColor })
+    .update(updates)
     .eq("id", user.id);
   if (error) return { ok: false, error: error.message };
   return { ok: true };
@@ -658,7 +676,7 @@ async function getMyFullProfile() {
   if (!user) return null;
   const { data, error } = await _sb
     .from("profiles")
-    .select("id, username, bio, avatar_color, avatar_url, created_at")
+    .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
     .eq("id", user.id)
     .single();
   if (error) { console.error(error); return null; }
@@ -736,7 +754,23 @@ async function getAllCommentsFlat(postId) {
     .eq("post_id", postId)
     .order("created_at", { ascending: true });
   if (error) { console.error(error); return []; }
-  return data || [];
+  const comments = data || [];
+
+  // Attach author display names
+  try {
+    const { data: profiles } = await _sb
+      .from("profiles")
+      .select("username, display_name");
+    const displayMap = {};
+    (profiles || []).forEach(function(p) {
+      if (p.display_name) displayMap[p.username] = p.display_name;
+    });
+    comments.forEach(function(c) {
+      c.author_display_name = displayMap[c.author_username] || "";
+    });
+  } catch (e) { /* non-critical */ }
+
+  return comments;
 }
 
 /* Build a nested tree from a flat comment list */

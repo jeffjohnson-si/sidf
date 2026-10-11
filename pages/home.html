@@ -292,7 +292,7 @@
           (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
           '<p class="post-meta">' +
             '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
-              avatarHTML + '<span>u/' + escapeHTML(post.author_username) + '</span>' +
+              avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' +
             '</a>' +
             '<span>' + iconClock + ' ' + timeAgo(post.created_at) + '</span>' +
             '<span>' + iconComment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
@@ -302,6 +302,14 @@
     }
 
     init();
+  
+    // Helper: returns display name if available, else u/username
+    function getAuthorDisplayName(post) {
+      if (!post) return "u/unknown";
+      const display = (post.author_display_name || "").trim();
+      if (display) return display;
+      return "u/" + (post.author_username || "unknown");
+    }
   </script>
 
 </body>

@@ -92,7 +92,8 @@
       header.innerHTML =
         renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) +
         '<div class="profile-header-info">' +
-          '<h1>u/' + escapeHTML(currentProfile.username) + '</h1>' +
+          '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "u/" + currentProfile.username) + '</h1>' +
+          ((currentProfile.display_name || "").trim() ? '<p class="profile-username">u/' + escapeHTML(currentProfile.username) + '</p>' : '') +
           '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
           bioHTML +
         '</div>' +
@@ -232,6 +233,8 @@
             '<span class="avatar-upload-hint">Max 2 MB · Square recommended</span>' +
           '</div>' +
         '</div>' +
+        '<label>Display Name (optional, max 40 chars)</label>' +
+        '<input type="text" id="displayNameInput" maxlength="40" placeholder="e.g. Jefferson Johnson" value="' + escapeHTML(currentProfile.display_name || "") + '">' +
         '<label>Bio (max 200 chars)</label>' +
         '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself...">' +
           escapeHTML(currentProfile.bio || "") +
@@ -327,6 +330,8 @@
 
       document.getElementById("saveProfileBtn").addEventListener("click", async function() {
         const bio = document.getElementById("bioInput").value.trim();
+        const displayNameInput = document.getElementById("displayNameInput");
+        const displayName = displayNameInput ? displayNameInput.value.trim() : "";
         const btn = this;
         btn.disabled = true;
 
@@ -353,7 +358,7 @@
 
         // Step 2: Save bio + color
         btn.textContent = "Saving...";
-        const result = await updateMyProfile(bio, selectedColor);
+        const result = await updateMyProfile(bio, selectedColor, displayName);
         btn.disabled = false;
         btn.textContent = "Save Changes";
 
