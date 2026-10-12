@@ -51,6 +51,9 @@
     ];
 
     async function init() {
+      if (typeof showProfileSkeleton === "function") {
+        showProfileSkeleton("profileContent");
+      }
       await renderNavbarAuth();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
@@ -87,9 +90,17 @@
 
       const joinedDate = new Date(currentProfile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" });
 
+      const bannedBanner = currentProfile.banned
+        ? '<div class="profile-banned-banner">' +
+            '<strong>🚫 This account is banned.</strong> ' +
+            'It has been suspended for violating SIDF community guidelines.' +
+          '</div>'
+        : '';
+
       const header = document.createElement("div");
       header.className = "profile-header";
       header.innerHTML =
+        bannedBanner +
         renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) +
         '<div class="profile-header-info">' +
           '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "u/" + currentProfile.username) + '</h1>' +
@@ -374,6 +385,24 @@
           }
         }
       });
+    })();
+  
+    // ===== BAN ENFORCEMENT (runs first on every page) =====
+    (async function() {
+      if (typeof checkAndEnforceBan === "function") {
+        await checkAndEnforceBan();
+      }
+    })();
+  
+    // ===== GUEST GATE — redirect guests to landing page =====
+    (async function() {
+      try {
+        const user = await getCurrentUser();
+        if (!user) {
+          // Guest — send to landing
+          window.location.href = "../index.html";
+        }
+      } catch (e) { /* ignore */ }
     })();
   </script>
 

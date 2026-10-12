@@ -2648,3 +2648,715 @@ ol.md-list { list-style: decimal; }
 .btn-outline-danger:hover {
   background: rgba(231, 76, 60, 0.10);
 }
+
+/* =========================================================
+   BANNED PAGE
+   ========================================================= */
+
+.banned-container {
+  min-height: 70vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.banned-box {
+  background: #fff;
+  padding: 48px 40px;
+  border-radius: 20px;
+  max-width: 560px;
+  width: 100%;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+  text-align: center;
+}
+
+.banned-icon {
+  font-size: 64px;
+  margin-bottom: 16px;
+  line-height: 1;
+}
+
+.banned-box h1 {
+  font-size: 26px;
+  font-weight: 800;
+  color: #C0392B;
+  margin-bottom: 16px;
+  letter-spacing: -0.02em;
+}
+
+.banned-message {
+  font-size: 15px;
+  color: var(--text-soft);
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+.banned-reasons {
+  text-align: left;
+  background: var(--bg);
+  padding: 20px 24px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+.banned-reasons h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  color: var(--text);
+}
+.banned-reasons ul {
+  padding-left: 22px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.banned-reasons li {
+  margin-bottom: 4px;
+}
+
+.banned-appeal {
+  text-align: left;
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+  margin-bottom: 24px;
+}
+.banned-appeal h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.banned-appeal p {
+  font-size: 13.5px;
+  color: var(--text-soft);
+  margin-bottom: 14px;
+}
+.banned-appeal textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  resize: vertical;
+  min-height: 80px;
+  margin-bottom: 12px;
+  transition: var(--transition);
+}
+.banned-appeal textarea:focus {
+  outline: none;
+  border-color: var(--si-blue);
+  box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.12);
+}
+
+.banned-footer {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.banned-footer a {
+  color: var(--si-blue);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Banned users' content hidden on cards */
+.post-card.banned-user,
+.comment.banned-user {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .banned-box { padding: 32px 22px; }
+  .banned-box h1 { font-size: 22px; }
+  .banned-icon { font-size: 48px; }
+}
+
+/* =========================================================
+   ADMIN LOGIN + NAVBAR LINK
+   ========================================================= */
+
+.admin-lock-icon {
+  font-size: 40px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+/* Navbar admin link */
+.nav-admin-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0, 87, 184, 0.08);
+  color: var(--si-blue);
+  font-size: 16px;
+  text-decoration: none;
+  transition: var(--transition);
+  margin-right: 4px;
+}
+.nav-admin-link:hover {
+  background: rgba(0, 87, 184, 0.18);
+  transform: scale(1.1);
+}
+
+@media (max-width: 720px) {
+  .nav-admin-link {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+  }
+}
+
+/* =========================================================
+   LANDING PAGE TRENDING (locked preview)
+   ========================================================= */
+
+.landing-locked {
+  transition: var(--transition);
+}
+.landing-locked:hover {
+  transform: translateY(-2px);
+  border-color: var(--si-blue) !important;
+  box-shadow: 0 6px 18px rgba(0, 87, 184, 0.12) !important;
+}
+.landing-locked::after {
+  content: "🔒";
+  font-size: 14px;
+  margin-left: 8px;
+  opacity: 0.6;
+}
+
+/* =========================================================
+   ADMIN LOGIN — Form styling fix
+   ========================================================= */
+
+/* Force proper stacking for admin login form */
+#adminLoginForm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#adminLoginForm label {
+  display: block;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 6px;
+  color: var(--text);
+  text-align: left;
+}
+#adminLoginForm label:first-of-type {
+  margin-top: 0;
+}
+
+#adminLoginForm input {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  background: #fff;
+  box-sizing: border-box;
+  transition: var(--transition);
+}
+#adminLoginForm input:focus {
+  outline: none;
+  border-color: var(--si-blue);
+  box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.12);
+}
+
+#adminLoginForm .auth-submit {
+  width: 100%;
+  margin-top: 24px;
+}
+
+/* Make the auth-box look consistent */
+.admin-login-box {
+  padding: 40px 36px;
+}
+
+@media (max-width: 720px) {
+  .admin-login-box { padding: 30px 22px; }
+}
+
+/* =========================================================
+   CUSTOM CONFIRM MODAL
+   ========================================================= */
+
+.confirm-modal-content {
+  max-width: 440px;
+}
+.confirm-message {
+  font-size: 15px;
+  color: var(--text-soft);
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* Danger button for delete actions */
+.btn-danger {
+  background: #E74C3C;
+  color: #fff;
+  border: none;
+  box-shadow: 0 1px 2px rgba(231, 76, 60, 0.2);
+}
+.btn-danger:hover {
+  background: #C0392B;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
+}
+
+/* =========================================================
+   TOAST NOTIFICATIONS
+   ========================================================= */
+
+.toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.toast {
+  background: #fff;
+  padding: 14px 20px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  border-left: 4px solid var(--si-blue);
+  min-width: 240px;
+  max-width: 360px;
+  opacity: 0;
+  transform: translateX(20px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: auto;
+}
+
+.toast.toast-show {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.toast.toast-success {
+  border-left-color: #00A651;
+  color: #155724;
+}
+.toast.toast-error {
+  border-left-color: #E74C3C;
+  color: #721c24;
+}
+.toast.toast-info {
+  border-left-color: var(--si-blue);
+  color: var(--si-blue-dark);
+}
+
+@media (max-width: 720px) {
+  .toast-container {
+    bottom: 12px;
+    right: 12px;
+    left: 12px;
+  }
+  .toast {
+    min-width: auto;
+    width: 100%;
+  }
+}
+
+/* =========================================================
+   LOADING SKELETONS
+   Shimmer placeholders shown while data loads
+   ========================================================= */
+
+@keyframes skeletonShimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+
+.skel {
+  background: #e8ecf0;
+  background-image: linear-gradient(90deg, #e8ecf0 0%, #f2f5f8 50%, #e8ecf0 100%);
+  background-size: 800px 100%;
+  background-repeat: no-repeat;
+  animation: skeletonShimmer 1.4s infinite linear;
+  border-radius: 6px;
+}
+
+.skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skel-post-card {
+  display: flex;
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.skel-vote-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 60px;
+}
+.skel-vote-btn  { width: 48px; height: 28px; }
+.skel-score     { width: 24px; height: 18px; }
+
+.skel-content   { flex: 1; }
+.skel-badge     { width: 90px; height: 20px; margin-bottom: 12px; }
+.skel-title     { width: 70%;  height: 22px; margin-bottom: 12px; }
+.skel-line      { width: 90%;  height: 14px; margin-bottom: 8px; }
+.skel-line.short{ width: 55%; }
+
+.skel-meta {
+  display: flex;
+  gap: 14px;
+  margin-top: 16px;
+  align-items: center;
+}
+.skel-avatar    { width: 24px; height: 24px; border-radius: 50%; }
+.skel-meta-item { width: 70px; height: 14px; }
+
+/* =========================================================
+   COMMENT + REPORT SKELETONS
+   ========================================================= */
+
+.skel-comment {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  background: #fff;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.skel-avatar-lg {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.skel-comment-body { flex: 1; }
+.skel-line-meta {
+  width: 130px;
+  height: 12px;
+  margin-bottom: 10px;
+}
+
+.skel-report-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.skel-report-card .skel-badge {
+  width: 90px;
+  height: 20px;
+  margin-bottom: 14px;
+}
+.skel-report-card .skel-title {
+  width: 45%;
+  height: 20px;
+  margin-bottom: 12px;
+}
+.skel-report-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.skel-action-btn {
+  width: 100px;
+  height: 32px;
+  border-radius: 20px;
+}
+
+/* =========================================================
+   POST DETAIL SKELETON
+   ========================================================= */
+
+.skel-post-detail {
+  display: flex;
+  gap: 20px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+}
+.skel-detail-vote {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 60px;
+}
+.skel-detail-body { flex: 1; }
+.skel-title-lg {
+  width: 80%;
+  height: 28px;
+  margin-bottom: 16px;
+}
+.skel-detail-meta {
+  display: flex;
+  gap: 14px;
+  margin-top: 24px;
+  align-items: center;
+}
+
+/* =========================================================
+   PROFILE SKELETON
+   ========================================================= */
+
+.skel-profile-header {
+  display: flex;
+  gap: 20px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  align-items: center;
+}
+.skel-avatar-xl {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.skel-profile-meta { flex: 1; }
+.skel-profile-meta .skel-title-lg { margin-bottom: 12px; }
+
+/* =========================================================
+   USER CARD SKELETON (search page)
+   ========================================================= */
+
+.skel-user-card {
+  display: flex;
+  gap: 14px;
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  align-items: center;
+}
+.skel-user-body { flex: 1; }
+
+/* =========================================================
+   NOTIFICATION ROW SKELETON
+   ========================================================= */
+
+.skel-notif-row {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  align-items: flex-start;
+  border-bottom: 1px solid #f0f2f5;
+}
+.skel-notif-body { flex: 1; }
+.skel-notif-body .skel-line { height: 13px; margin-bottom: 6px; }
+
+/* =========================================================
+   ADMIN — BANNED USERS TAB
+   ========================================================= */
+
+.banned-user-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 18px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  border-left: 4px solid #E74C3C;
+}
+
+.banned-user-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.banned-user-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.banned-user-name:hover span {
+  text-decoration: underline;
+}
+
+.banned-badge {
+  background: #FDECEA;
+  color: #C0392B;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 12px;
+  letter-spacing: 0.5px;
+}
+
+.banned-user-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 14px;
+}
+
+.banned-user-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.banned-user-actions .btn {
+  font-size: 13px;
+  padding: 7px 14px;
+}
+
+/* =========================================================
+   BANNED USER — PROFILE BANNER (Option F)
+   ========================================================= */
+
+.profile-banned-banner {
+  background: #FDECEA;
+  color: #7f1d1d;
+  border: 1px solid #f5c6c6;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.profile-banned-banner strong {
+  color: #C0392B;
+}
+
+/* =========================================================
+   POST CARDS — fade-up entrance with stagger (Option G)
+   ========================================================= */
+
+@keyframes cardFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.post-list > .post-card,
+.skeleton-list + .post-card {
+  animation: cardFadeUp 0.32s ease backwards;
+}
+
+/* Stagger via nth-child so they cascade */
+.post-list > .post-card:nth-child(1) { animation-delay: 0ms; }
+.post-list > .post-card:nth-child(2) { animation-delay: 40ms; }
+.post-list > .post-card:nth-child(3) { animation-delay: 80ms; }
+.post-list > .post-card:nth-child(4) { animation-delay: 120ms; }
+.post-list > .post-card:nth-child(5) { animation-delay: 160ms; }
+.post-list > .post-card:nth-child(6) { animation-delay: 200ms; }
+.post-list > .post-card:nth-child(7) { animation-delay: 240ms; }
+.post-list > .post-card:nth-child(8) { animation-delay: 280ms; }
+.post-list > .post-card:nth-child(n+9) { animation-delay: 300ms; }
+
+/* =========================================================
+   COMMENT LIST — fade-in (Option G)
+   ========================================================= */
+
+@keyframes commentFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.comment-list > .comment {
+  animation: commentFadeIn 0.28s ease backwards;
+}
+.comment-list > .comment:nth-child(1) { animation-delay: 0ms; }
+.comment-list > .comment:nth-child(2) { animation-delay: 30ms; }
+.comment-list > .comment:nth-child(3) { animation-delay: 60ms; }
+.comment-list > .comment:nth-child(4) { animation-delay: 90ms; }
+.comment-list > .comment:nth-child(n+5) { animation-delay: 120ms; }
+
+/* =========================================================
+   TAB CONTENT — small fade when switching tabs (Option G)
+   ========================================================= */
+
+@keyframes tabFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.tab-content.active,
+.admin-reports,
+.profile-tab-content {
+  animation: tabFadeIn 0.2s ease;
+}
+
+/* =========================================================
+   CONFIRM MODAL — use existing modalIn keyframe (Option G)
+   ========================================================= */
+
+.confirm-modal-content {
+  animation: modalIn 0.18s ease;
+}
+
+/* =========================================================
+   MOBILE — subtle motion reduction (Option G, accessibility)
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .post-list > .post-card,
+  .comment-list > .comment,
+  .confirm-modal-content,
+  .tab-content.active {
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   DEFAULT AVATAR — Facebook-style silhouette
+   Applied when a user has no custom profile picture
+   ========================================================= */
+
+.avatar.avatar-default {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0057B8;
+  color: #fff;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.avatar.avatar-default .avatar-default-icon {
+  width: 68%;
+  height: 68%;
+  display: block;
+}
+
+.avatar.avatar-sm.avatar-default .avatar-default-icon {
+  width: 72%;
+  height: 72%;
+}
+
+.avatar.avatar-lg.avatar-default .avatar-default-icon {
+  width: 62%;
+  height: 62%;
+}

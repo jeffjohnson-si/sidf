@@ -1,0 +1,12 @@
+﻿# SIDF — Netlify URL Rewrites
+# Clean URLs for admin pages
+# Format: FROM  TO  STATUS
+
+/admin               /pages/admin.html         200
+/admin/              /pages/admin.html         200
+/admin-login         /pages/admin-login.html   200
+/admin-login/        /pages/admin-login.html   200
+
+# Redirect old URLs to clean ones (301 = permanent)
+/pages/admin.html          /admin               301
+/pages/admin-login.html    /admin-login         301

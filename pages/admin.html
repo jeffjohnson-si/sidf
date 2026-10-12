@@ -20,11 +20,6 @@
 
   <main class="admin-container">
 
-    <div id="adminGate" class="login-prompt" style="display:none;">
-      <h1>🔒 Admin access required</h1>
-      <p>You need admin privileges to view this page.</p>
-      <a href="home.html" class="btn btn-primary">Go Home</a>
-    </div>
 
     <div id="adminContent" style="display:none;">
       <h1 class="page-title">Moderation Panel</h1>
@@ -35,10 +30,15 @@
         <button class="admin-tab" data-tab="resolved">Resolved</button>
         <button class="admin-tab" data-tab="dismissed">Dismissed</button>
         <button class="admin-tab" data-tab="all">All</button>
+        <button class="admin-tab" data-tab="banned">Banned</button>
       </div>
 
       <div id="adminReports" class="admin-reports">
         <p class="empty-msg">Loading reports...</p>
+      </div>
+
+      <div id="adminBanned" class="admin-banned" style="display:none;">
+        <p class="empty-msg">Loading banned users...</p>
       </div>
     </div>
 
@@ -61,8 +61,16 @@
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       const isAdmin = await isCurrentUserAdmin();
+
       if (!isAdmin) {
-        document.getElementById("adminGate").style.display = "block";
+        // If logged in but not admin → redirect to home
+        const user = await getCurrentUser();
+        if (user) {
+          window.location.href = "home.html";
+          return;
+        }
+        // If not logged in → redirect to admin login
+        window.location.href = "/admin-login";
         return;
       }
 
@@ -74,7 +82,13 @@
           document.querySelectorAll(".admin-tab").forEach(function(t) { t.classList.remove("active"); });
           tab.classList.add("active");
           currentTab = tab.dataset.tab;
-          renderReports();
+          if (currentTab === "banned") {
+            showBannedView();
+            loadBannedUsers();
+          } else {
+            showReportsView();
+            renderReports();
+          }
         });
       });
 
@@ -82,6 +96,9 @@
     }
 
     async function loadReports() {
+      if (typeof showReportSkeletons === "function") {
+        showReportSkeletons("adminReports", 3);
+      }
       allReports = await getAllReports();
       renderReports();
     }
@@ -134,6 +151,97 @@
       }).join("");
     }
 
+    /* =========================================================
+       BANNED USERS TAB
+       ========================================================= */
+
+    function showBannedView() {
+      document.getElementById("adminReports").style.display = "none";
+      document.getElementById("adminBanned").style.display = "block";
+    }
+
+    function showReportsView() {
+      document.getElementById("adminReports").style.display = "block";
+      document.getElementById("adminBanned").style.display = "none";
+    }
+
+    async function loadBannedUsers() {
+      const container = document.getElementById("adminBanned");
+      if (!container) return;
+      container.innerHTML = '<p class="empty-msg">Loading banned users…</p>';
+
+      const { data, error } = await _sb
+        .from("profiles")
+        .select("id, username, banned, banned_at, warnings, avatar_color, avatar_url")
+        .eq("banned", true)
+        .order("banned_at", { ascending: false });
+
+      if (error) {
+        console.error("Load banned users failed:", error);
+        container.innerHTML = '<p class="empty-msg">Could not load banned users.</p>';
+        return;
+      }
+
+      if (!data || !data.length) {
+        container.innerHTML = '<p class="empty-msg">No banned users. All clear! 🎉</p>';
+        return;
+      }
+
+      container.innerHTML = data.map(function(u) {
+        const bannedAgo = u.banned_at ? timeAgo(u.banned_at) : "unknown";
+        const warns = u.warnings || 0;
+        const avatarHTML = typeof renderAvatar === "function"
+          ? renderAvatar(u.username, "sm", u.avatar_color, u.avatar_url)
+          : '';
+        return '<div class="banned-user-card">' +
+          '<div class="banned-user-top">' +
+            '<a class="banned-user-name" href="profile.html?u=' + encodeURIComponent(u.username) + '">' +
+              avatarHTML + '<span>u/' + escapeHTML(u.username) + '</span>' +
+            '</a>' +
+            '<span class="banned-badge">BANNED</span>' +
+          '</div>' +
+          '<div class="banned-user-meta">' +
+            '<span>Banned ' + bannedAgo + '</span>' +
+            '<span>·</span>' +
+            '<span>' + warns + ' warning' + (warns === 1 ? '' : 's') + '</span>' +
+          '</div>' +
+          '<div class="banned-user-actions">' +
+            '<a class="btn btn-outline" href="profile.html?u=' + encodeURIComponent(u.username) + '">View Profile</a>' +
+            '<button class="btn btn-primary" onclick="handleUnban(\'' + u.id + '\', \'' + escapeHTML(u.username) + '\')">Unban</button>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    async function handleUnban(userId, username) {
+      const ok = await showConfirm({
+        title: "Unban User",
+        message: "Unban u/" + username + "? They will be able to log in and post again.",
+        confirmText: "Unban",
+        confirmStyle: "primary"
+      });
+      if (!ok) return;
+
+      const { error } = await _sb
+        .from("profiles")
+        .update({
+          banned: false,
+          banned_at: null,
+          warnings: 0
+        })
+        .eq("id", userId);
+
+      if (error) {
+        showToast("Could not unban: " + error.message, "error");
+        return;
+      }
+
+      showToast("u/" + username + " has been unbanned.", "success");
+      if (typeof clearBannedIdsCache === "function") clearBannedIdsCache();
+      loadBannedUsers();
+    }
+
+    window.handleUnban = handleUnban;
     async function viewReportedContent(reportId) {
       const report = allReports.find(function(r) { return r.id === reportId; });
       if (!report) return;
@@ -178,26 +286,32 @@
     async function handleResolve(reportId, newStatus) {
       const result = await resolveReport(reportId, newStatus);
       if (!result.ok) {
-        alert("Failed: " + result.error);
+        showToast("Failed: " + result.error, "error");
         return;
       }
       await loadReports();
     }
 
     async function adminDeleteContent(contentType, contentId, reportId) {
-      if (!confirm("Delete this " + contentType + "? This cannot be undone.")) return;
+      const ok = await showConfirm({
+        title: "Delete " + contentType,
+        message: "Delete this " + contentType + "? This cannot be undone.",
+        confirmText: "Delete",
+        confirmStyle: "danger"
+      });
+      if (!ok) return;
 
       const table = contentType === "post" ? "posts" : "comments";
       const { error } = await _sb.from(table).delete().eq("id", contentId);
 
       if (error) {
-        alert("Delete failed: " + error.message);
+        showToast("Delete failed: " + error.message, "error");
         return;
       }
 
       await resolveReport(reportId, "resolved");
       await loadReports();
-      alert("Content deleted and report marked resolved.");
+      showToast("Content deleted and report marked resolved.", "success");
     }
 
     window.viewReportedContent = viewReportedContent;
@@ -211,23 +325,28 @@
 
       const author = await getReportedContentAuthor(report);
       if (!author) {
-        alert("Could not find the author");
+        showToast("Could not find the author", "error");
         return;
       }
 
-      const confirmText = "Warn user u/" + author.author_username + "?\\n\\nThis will add 1 warning. If they reach 3 warnings, they will be banned.";
-      if (!confirm(confirmText)) return;
+      const ok = await showConfirm({
+        title: "Warn User",
+        message: "Warn u/" + author.author_username + "? This adds 1 warning. At 3 warnings they will be banned.",
+        confirmText: "Warn User",
+        confirmStyle: "primary"
+      });
+      if (!ok) return;
 
       const result = await warnUser(author.author_id, report.reason, reportId);
       if (!result.ok) {
-        alert("Failed: " + result.error);
+        showToast("Failed: " + result.error, "error");
         return;
       }
 
       if (result.banned) {
-        alert("User warned and BANNED (3 warnings reached).");
+        showToast("User warned and BANNED (3 warnings reached).", "error");
       } else {
-        alert("User warned. Total warnings: " + result.warnings + "/3");
+        showToast("User warned. Total warnings: " + result.warnings + "/3", "info");
       }
 
       await loadReports();
@@ -239,23 +358,23 @@
 
       const author = await getReportedContentAuthor(report);
       if (!author) {
-        alert("Could not find the author");
+        showToast("Could not find the author", "error");
         return;
       }
 
-      const confirmText = "Delete this " + report.content_type + " and warn u/" + author.author_username + "?";
-      if (!confirm(confirmText)) return;
+      const ok = await showConfirm({ title: "Remove & Warn", message: "Delete this " + report.content_type + " and warn u/" + author.author_username + "? This counts toward their 3-warning limit.", confirmText: "Remove & Warn", confirmStyle: "danger" });
+      if (!ok) return;
 
       const result = await removeAndWarnUser(report.content_type, report.content_id, author.author_id, report.reason, reportId);
       if (!result.ok) {
-        alert("Failed: " + result.error);
+        showToast("Failed: " + result.error, "error");
         return;
       }
 
       if (result.banned) {
-        alert("Content removed, user warned, and BANNED (3 warnings).");
+        showToast("Content removed, user warned, and BANNED (3 warnings).", "error");
       } else {
-        alert("Content removed and user warned. Total warnings: " + result.warnings + "/3");
+        showToast("Content removed and user warned. Total warnings: " + result.warnings + "/3", "info");
       }
 
       await loadReports();
@@ -267,24 +386,36 @@
 
       const author = await getReportedContentAuthor(report);
       if (!author) {
-        alert("Could not find the author");
+        showToast("Could not find the author", "error");
         return;
       }
 
-      const confirmText = "BAN user u/" + author.author_username + "?\\n\\nThis will permanently block their account. They will NOT be able to log in again.";
-      if (!confirm(confirmText)) return;
+      const ok = await showConfirm({
+        title: "Ban User",
+        message: "Permanently BAN u/" + author.author_username + "? They will NOT be able to log in again.",
+        confirmText: "Ban User",
+        confirmStyle: "danger"
+      });
+      if (!ok) return;
 
       const result = await banUser(author.author_id, report.reason, reportId);
       if (!result.ok) {
-        alert("Failed: " + result.error);
+        showToast("Failed: " + result.error, "error");
         return;
       }
 
-      alert("User u/" + author.author_username + " has been banned.");
+      showToast("User u/" + author.author_username + " has been banned.", "info");
       await loadReports();
     }
 
     init();
+  
+    // ===== BAN ENFORCEMENT (runs first on every page) =====
+    (async function() {
+      if (typeof checkAndEnforceBan === "function") {
+        await checkAndEnforceBan();
+      }
+    })();
   </script>
 
 </body>

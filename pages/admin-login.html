@@ -1,0 +1,119 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login — SIDF</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-left">
+      <a href="../index.html" class="sidf-logo"><span class="sidf-logo-badge">S</span><span>SIDF</span></a>
+    </div>
+    <div class="nav-right">
+      <a href="home.html" class="btn btn-outline">← Home</a>
+    </div>
+  </nav>
+
+  <main class="auth-container">
+    <div class="auth-box">
+      <div class="admin-lock-icon">🔒</div>
+      <h1>Admin Login</h1>
+      <p class="auth-sub">Restricted access. Moderators only.</p>
+
+      <form id="adminLoginForm" onsubmit="handleAdminLogin(event)">
+        <label for="adminEmail">Email</label>
+        <input type="email" id="adminEmail" placeholder="admin@example.com" required>
+
+        <label for="adminPassword">Password</label>
+        <input type="password" id="adminPassword" placeholder="Your password" required>
+
+        <div id="adminError" class="auth-error" style="display:none;"></div>
+
+        <button type="submit" class="btn btn-primary btn-large auth-submit" id="adminLoginBtn">
+          Log In as Admin
+        </button>
+      </form>
+
+      <p class="auth-note">
+        Not an admin? <a href="home.html">Return to Home</a>
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+
+      const email = document.getElementById("adminEmail").value.trim();
+      const password = document.getElementById("adminPassword").value;
+      const errEl = document.getElementById("adminError");
+      const btn = document.getElementById("adminLoginBtn");
+
+      function resetButton(text) {
+        btn.disabled = false;
+        btn.textContent = text || "Log In as Admin";
+      }
+
+      errEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
+
+      try {
+        const result = await logIn(email, password);
+        if (!result.ok) {
+          errEl.textContent = result.error || "Login failed.";
+          errEl.style.display = "block";
+          resetButton();
+          return;
+        }
+
+        const isAdmin = await isCurrentUserAdmin();
+        if (!isAdmin) {
+          await logOut();
+          errEl.textContent = "🚫 Access denied. This account is not an admin.";
+          errEl.style.display = "block";
+          resetButton();
+          return;
+        }
+
+        const user = await getCurrentUser();
+        if (user) {
+          const { data: profile } = await _sb.from("profiles")
+            .select("banned")
+            .eq("id", user.id)
+            .single();
+          if (profile && profile.banned === true) {
+            await logOut();
+            window.location.href = "banned.html";
+            return;
+          }
+        }
+
+        btn.textContent = "✅ Welcome, admin!";
+        setTimeout(function() {
+          window.location.href = "admin.html";
+        }, 800);
+      } catch (err) {
+        console.error("Admin login error:", err);
+        errEl.textContent = "Something went wrong: " + (err.message || "Please try again.");
+        errEl.style.display = "block";
+        resetButton();
+      }
+    }
+
+    window.handleAdminLogin = handleAdminLogin;
+  </script>
+
+</body>
+</html>

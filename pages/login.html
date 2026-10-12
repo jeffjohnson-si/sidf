@@ -123,6 +123,26 @@
         return;
       }
 
+      // === Check if user is banned before allowing login ===
+      try {
+        const bannedCheck = await _sb.from("profiles")
+          .select("banned")
+          .eq("id", (await getCurrentUser()).id)
+          .single();
+
+        if (bannedCheck.data && bannedCheck.data.banned === true) {
+          await _sb.auth.signOut();
+          errEl.textContent = "🚫 Your account has been banned. You cannot log in.";
+          errEl.style.display = "block";
+          setTimeout(function() {
+            window.location.href = "banned.html";
+          }, 2000);
+          return;
+        }
+      } catch (e) {
+        console.warn("Ban check failed:", e);
+      }
+
       const redirect = urlParams.get("redirect") || "home.html";
       window.location.href = redirect;
     }

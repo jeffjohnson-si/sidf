@@ -69,6 +69,14 @@ async function getPosts(category) {
   if (error) { console.error(error); return []; }
   if (!posts || !posts.length) return [];
 
+  // Filter out posts by banned users (Option F)
+  const _bannedIds = await getBannedUserIds();
+  const _filteredPosts = posts.filter(function(p) { return !_bannedIds.has(p.author_id); });
+  if (!_filteredPosts.length) return [];
+  posts.length = 0;
+  _filteredPosts.forEach(function(p) { posts.push(p); });
+
+
   // Compute live scores from votes table
   const postIds = posts.map(function(p) { return p.id; });
   const { data: votesData } = await _sb
@@ -107,6 +115,10 @@ async function getPosts(category) {
 async function getPost(id) {
   const { data: post, error } = await _sb.from("posts").select("*").eq("id", id).single();
   if (error) { console.error(error); return null; }
+
+  // Hide posts by banned users (Option F)
+  const bannedIds = await getBannedUserIds();
+  if (bannedIds.has(post.author_id)) return null;
 
   // Compute live score from votes
   const { data: votesData } = await _sb
@@ -188,7 +200,19 @@ async function getComments(postId) {
   const { data, error } = await _sb.from("comments")
     .select("*").eq("post_id", postId).order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
-  return data || [];
+  // Mask comments by banned users (Option F)
+  const bannedIds = await getBannedUserIds();
+  return (data || []).map(function(c) {
+    if (bannedIds.has(c.author_id)) {
+      return Object.assign({}, c, {
+        text: "[removed by moderator]",
+        author_username: "banned-user",
+        author_display_name: "[banned user]",
+        _isBanned: true
+      });
+    }
+    return c;
+  });
 }
 
 async function addComment(postId, authorId, authorUsername, text) {
@@ -240,7 +264,13 @@ async function addComment(postId, authorId, authorUsername, text) {
 
 /* ---------- DELETE ---------- */
 async function deletePost(postId) {
-  if (!confirm("Delete this post? This cannot be undone.")) return false;
+  const confirmed = await showConfirm({
+    title: "Delete Post",
+    message: "Are you sure you want to delete this post? This cannot be undone.",
+    confirmText: "Delete",
+    confirmStyle: "danger"
+  });
+  if (!confirmed) return false;
   const { error } = await _sb.from("posts").delete().eq("id", postId);
   if (error) {
     console.error(error);
@@ -251,7 +281,13 @@ async function deletePost(postId) {
 }
 
 async function deleteComment(commentId) {
-  if (!confirm("Delete this comment?")) return false;
+  const confirmed = await showConfirm({
+    title: "Delete Comment",
+    message: "Are you sure you want to delete this comment?",
+    confirmText: "Delete",
+    confirmStyle: "danger"
+  });
+  if (!confirmed) return false;
   const { error } = await _sb.from("comments").delete().eq("id", commentId);
   if (error) {
     console.error(error);
@@ -431,7 +467,8 @@ async function renderNavbarAuth() {
       : '';
     const bellIcon = (Icons && Icons.bell) ? Icons.bell : "&#128276;";
 
-    block.innerHTML =
+
+      block.innerHTML =
       '<button class="notif-bell" id="notifBell" title="Notifications">' +
         bellIcon + badgeHTML +
       '</button>' +
@@ -497,8 +534,19 @@ async function attachLogoBehavior() {
 
   const user = await getCurrentUser();
   if (user) {
-    // Logged in: clicking the logo always goes to home.html
-    logo.setAttribute("href", "home.html");
+    // Logged in: send admins to their panel, everyone else to the feed
+    let isAdmin = false;
+    try {
+      if (typeof isCurrentUserAdmin === "function") {
+        isAdmin = await isCurrentUserAdmin();
+      }
+    } catch (e) { /* not admin or check failed */ }
+
+    if (isAdmin) {
+      logo.setAttribute("href", "admin.html");
+    } else {
+      logo.setAttribute("href", "home.html");
+    }
   } else {
     // Logged out: clicking the logo goes to the landing page
     logo.setAttribute("href", "../index.html");
@@ -625,10 +673,12 @@ function renderAvatar(username, size, customColor, imageUrl) {
     return '<span class="' + cls + ' avatar-img-wrap avatar-clickable" ' + clickHandler + ' title="View profile picture"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
   }
 
-  // Fallback: letter avatar (not clickable)
-  const letter = (username || "?").charAt(0).toUpperCase();
-  const color = (customColor && customColor.trim()) ? customColor : getAvatarColor(username);
-  return '<span class="' + cls + '" style="background-color:' + color + ';">' + letter + '</span>';
+  // Fallback: Facebook-style silhouette (not clickable)
+  return '<span class="' + cls + ' avatar-default" title="' + escapeHTML(username || "") + '">' +
+    '<svg class="avatar-default-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<path fill="currentColor" d="M12 12c2.761 0 5-2.239 5-5s-2.239-5-5-5-5 2.239-5 5 2.239 5 5 5zm0 2c-3.315 0-10 1.66-10 5v2h20v-2c0-3.34-6.685-5-10-5z"/>' +
+    '</svg>' +
+  '</span>';
 }
 
 /* Fetch a profile by username */
@@ -650,6 +700,9 @@ async function getUserPosts(userId) {
     .eq("author_id", userId)
     .order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
+  // Filter out banned users' own posts on profile (Option F)
+  const bannedIds = await getBannedUserIds();
+  if (bannedIds.has(userId)) return [];
   return data || [];
 }
 
@@ -661,6 +714,9 @@ async function getUserComments(userId) {
     .eq("author_id", userId)
     .order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
+  // Filter out banned users' comments on profile (Option F)
+  const bannedIds = await getBannedUserIds();
+  if (bannedIds.has(userId)) return [];
   return data || [];
 }
 
@@ -942,8 +998,9 @@ window.parseMarkdown = parseMarkdown;
 async function createNotification(opts) {
   // opts: { userId, actorId, actorUsername, type, postId, commentId, preview }
   if (!opts.userId || !opts.actorId) return null;
-  // Don't notify yourself
-  if (opts.userId === opts.actorId) return null;
+  // Don't notify yourself — unless it's a system/moderator message
+  const systemTypes = ["report_update", "warning"];
+  if (opts.userId === opts.actorId && !systemTypes.includes(opts.type)) return null;
 
   const { error } = await _sb.from("notifications")
     .insert({
@@ -1051,11 +1108,25 @@ async function toggleNotifDropdown() {
   const user = await getCurrentUser();
   if (!user) return;
 
-  const notifications = await getMyNotifications(20);
 
+  // Create the dropdown immediately with a skeleton
   const dropdown = document.createElement("div");
   dropdown.className = "notif-dropdown";
   dropdown.id = "notifDropdown";
+  dropdown.innerHTML =
+    '<div class="notif-dropdown-header">' +
+      '<strong>Notifications</strong>' +
+      '<button class="notif-close-btn" title="Close notifications" aria-label="Close notifications" onclick="closeNotifDropdown()">×</button>' +
+    '</div>' +
+    '<div class="notif-dropdown-body">' +
+      (typeof buildNotifSkeletonBlock === "function" ? buildNotifSkeletonBlock() : '<div class="notif-empty">Loading…</div>') +
+    '</div>';
+
+  document.body.appendChild(dropdown);
+  _notifDropdownOpen = true;
+
+  const notifications = await getMyNotifications(20);
+
 
   let itemsHTML;
   if (!notifications.length) {
@@ -1083,7 +1154,7 @@ async function toggleNotifDropdown() {
   dropdown.innerHTML =
     '<div class="notif-dropdown-header">' +
       '<strong>Notifications</strong>' +
-      '<button class="notif-close-btn" onclick="closeNotifDropdown()">×</button>' +
+      '<button class="notif-close-btn" title="Close notifications" aria-label="Close notifications" onclick="closeNotifDropdown()">×</button>' +
     '</div>' +
     '<div class="notif-dropdown-body">' + itemsHTML + '</div>' +
     (notifications.length ? '<div class="notif-dropdown-footer"><button onclick="markAllReadAndReload()">Mark all as read</button></div>' : '');
@@ -1202,7 +1273,7 @@ function openLightbox(url) {
   var overlay = document.createElement('div');
   overlay.className = 'lightbox-overlay';
   overlay.onclick = function(e) { if (e.target === overlay) closeLightbox(); };
-  overlay.innerHTML = '<button class="lightbox-close" onclick="closeLightbox()">×</button>' + '<img class="lightbox-image" src="' + url + '" alt="">';
+  overlay.innerHTML = '<button class="lightbox-close" title="Close image" aria-label="Close image" onclick="closeLightbox()">×</button>' + '<img class="lightbox-image" src="' + url + '" alt="">';
   document.body.appendChild(overlay);
   document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeLightbox(); });
 }
@@ -1677,7 +1748,7 @@ async function openEditModal(postId) {
     '<div class="modal-content">' +
       '<div class="modal-header">' +
         '<h3>Edit Post</h3>' +
-        '<button class="modal-close" onclick="closeEditModal()">×</button>' +
+        '<button class="modal-close" title="Close" aria-label="Close" onclick="closeEditModal()">×</button>' +
       '</div>' +
       '<div class="modal-body">' +
         '<label for="editTitleInput">Title</label>' +
@@ -2008,7 +2079,7 @@ async function openReportModal(contentType, contentId) {
     '<div class="modal-content report-modal-content">' +
       '<div class="modal-header">' +
         '<h3>Report ' + (contentType === "post" ? "Post" : "Comment") + '</h3>' +
-        '<button class="modal-close" onclick="closeReportModal()">×</button>' +
+        '<button class="modal-close" title="Close" aria-label="Close" onclick="closeReportModal()">×</button>' +
       '</div>' +
       '<div class="modal-body">' +
         '<label for="reportReason">Reason</label>' +
@@ -2099,26 +2170,58 @@ async function getAllReports() {
 }
 
 async function resolveReport(reportId, newStatus) {
-  const isAdmin = await isCurrentUserAdmin();
-  if (!isAdmin) return { ok: false, error: "Not authorized" };
+    const isAdmin = await isCurrentUserAdmin();
+    if (!isAdmin) return { ok: false, error: "Not authorized" };
 
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Not logged in" };
+    const user = await getCurrentUser();
+    if (!user) return { ok: false, error: "Not logged in" };
 
-  const { error } = await _sb.from("reports")
-    .update({
-      status: newStatus,
-      resolved_by: user.id,
-      resolved_at: new Date().toISOString()
-    })
-    .eq("id", reportId);
+    // Fetch the report first so we can notify the reporter
+    let report = null;
+    try {
+      const { data } = await _sb.from("reports")
+        .select("reporter_id, reporter_username, reason, content_type, content_id")
+        .eq("id", reportId)
+        .single();
+      report = data;
+    } catch (e) { /* ignore — we still resolve */ }
 
-  if (error) {
-    console.error("Resolve failed:", error);
-    return { ok: false, error: error.message };
+    const { error } = await _sb.from("reports")
+      .update({
+        status: newStatus,
+        resolved_by: user.id,
+        resolved_at: new Date().toISOString()
+      })
+      .eq("id", reportId);
+
+    if (error) {
+      console.error("Resolve failed:", error);
+      return { ok: false, error: error.message };
+    }
+
+    // Notify the reporter (if we found them)
+    if (report && report.reporter_id) {
+      try {
+        const previewText = newStatus === "resolved"
+          ? "✅ Your report has been reviewed and resolved. Thank you for helping keep SIDF safe."
+          : "✅ Your report has been reviewed. No action was taken at this time.";
+
+        await createNotification({
+          userId: report.reporter_id,
+          actorId: user.id,
+          actorUsername: "SIDF Moderators",
+          type: "report_update",
+            postId: report.content_type === "post" ? report.content_id : null,
+            commentId: report.content_type === "comment" ? report.content_id : null,
+          preview: previewText
+        });
+      } catch (e) {
+        console.warn("Reporter notification failed:", e);
+      }
+    }
+
+    return { ok: true };
   }
-  return { ok: true };
-}
 
 async function getReportedContent(report) {
   if (!report) return null;
@@ -2175,17 +2278,31 @@ async function warnUser(userId, reason, reportId) {
   try {
     const currentUser = await getUserProfile();
     const notifType = shouldBan ? "warning" : "warning";
-    const previewText = shouldBan
-      ? "You received a warning (" + newWarningCount + "/3). Your account has been banned."
-      : "You received a warning. Total: " + newWarningCount + "/3. Reason: " + (reason || "Community guidelines violation");
+    // Re-fetch to get confirmed count (avoids stale reads)
+    let confirmedCount = newWarningCount;
+    let confirmedBanned = shouldBan;
+    try {
+      const { data: refreshed } = await _sb.from("profiles")
+        .select("warnings, banned")
+        .eq("id", userId)
+        .single();
+      if (refreshed) {
+        confirmedCount = refreshed.warnings || newWarningCount;
+        confirmedBanned = refreshed.banned === true || shouldBan;
+      }
+    } catch (e) { /* fall back */ }
+
+    const previewText = confirmedBanned
+      ? "You received a warning (" + confirmedCount + "/3). Your account has been banned."
+      : "You received a warning. Total: " + confirmedCount + "/3. Reason: " + (reason || "Community guidelines violation");
 
     await createNotification({
       userId: userId,
       actorId: currentUser ? currentUser.id : userId,
       actorUsername: "SIDF Moderators",
       type: "warning",
-      postId: null,
-      commentId: null,
+            postId: report.content_type === "post" ? report.content_id : null,
+            commentId: report.content_type === "comment" ? report.content_id : null,
       preview: previewText
     });
   } catch (e) {
@@ -2224,8 +2341,8 @@ async function banUser(userId, reason, reportId) {
       actorId: currentUser ? currentUser.id : userId,
       actorUsername: "SIDF Moderators",
       type: "warning",
-      postId: null,
-      commentId: null,
+            postId: report.content_type === "post" ? report.content_id : null,
+            commentId: report.content_type === "comment" ? report.content_id : null,
       preview: "Your account has been banned for violating community guidelines."
     });
   } catch (e) {
@@ -2277,3 +2394,430 @@ window.banUser = banUser;
 window.removeAndWarnUser = removeAndWarnUser;
 window.getReportedContentAuthor = getReportedContentAuthor;
 window.isUserBanned = isUserBanned;
+
+/* =========================================================
+   BAN ENFORCEMENT
+   Auto-kick banned users, hide their content
+   ========================================================= */
+
+async function checkAndEnforceBan() {
+  // Don't run on the banned page itself (avoid loops)
+  if (window.location.pathname.indexOf("banned.html") !== -1) return;
+
+  try {
+    const user = await getCurrentUser();
+    if (!user) return;
+
+    const { data: profile } = await _sb.from("profiles")
+      .select("banned")
+      .eq("id", user.id)
+      .single();
+
+    if (profile && profile.banned === true) {
+      // Log out and redirect to banned page
+      await _sb.auth.signOut();
+      localStorage.removeItem("redditsi_user");
+      window.location.href = "banned.html";
+      return;
+    }
+  } catch (e) {
+    console.warn("Ban check failed:", e);
+  }
+}
+
+async function submitBanAppeal(message) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Not logged in" };
+
+  // Insert a special report that admins will see
+  const { error } = await _sb.from("reports").insert({
+    reporter_id: user.id,
+    reporter_username: "BANNED_" + (user.email || "user"),
+    content_type: "post",
+    content_id: user.id,
+    reason: "Ban appeal",
+    details: message || "User is appealing their ban."
+  });
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+window.checkAndEnforceBan = checkAndEnforceBan;
+window.submitBanAppeal = submitBanAppeal;
+
+/* =========================================================
+   CUSTOM CONFIRM MODAL
+   Replaces the browser's ugly confirm() dialog
+   ========================================================= */
+
+function showConfirm(opts) {
+  // opts: {
+  //   title: string,
+  //   message: string,
+  //   confirmText: string,
+  //   confirmStyle: "danger" | "primary" (default "danger"),
+  //   onConfirm: function
+  // }
+  return new Promise(function(resolve) {
+    // Remove any existing modal
+    const existing = document.getElementById("confirmModal");
+    if (existing) existing.remove();
+
+    const modal = document.createElement("div");
+    modal.className = "modal-overlay";
+    modal.id = "confirmModal";
+
+    const style = opts.confirmStyle || "danger";
+    const confirmClass = style === "danger" ? "btn-danger" : "btn-primary";
+
+    modal.innerHTML =
+      '<div class="modal-content confirm-modal-content">' +
+        '<div class="modal-header">' +
+          '<h3>' + escapeHTML(opts.title || "Confirm") + '</h3>' +
+          '<button class="modal-close" id="confirmCancel" title="Close" aria-label="Close">×</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+          '<p class="confirm-message">' + escapeHTML(opts.message || "Are you sure?") + '</p>' +
+        '</div>' +
+        '<div class="modal-footer">' +
+          '<button class="btn btn-outline" id="confirmCancelBtn">Cancel</button>' +
+          '<button class="btn ' + confirmClass + '" id="confirmOkBtn">' + escapeHTML(opts.confirmText || "Confirm") + '</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(modal);
+
+    function close(result) {
+      modal.remove();
+      resolve(result);
+    }
+
+    modal.querySelector("#confirmCancel").addEventListener("click", function() { close(false); });
+    modal.querySelector("#confirmCancelBtn").addEventListener("click", function() { close(false); });
+    modal.querySelector("#confirmOkBtn").addEventListener("click", function() {
+      if (opts.onConfirm) opts.onConfirm();
+      close(true);
+    });
+
+    // Close on overlay click
+    modal.addEventListener("click", function(e) {
+      if (e.target === modal) close(false);
+    });
+
+    // ESC to cancel
+    document.addEventListener("keydown", function escHandler(e) {
+      if (e.key === "Escape") {
+        document.removeEventListener("keydown", escHandler);
+        close(false);
+      }
+    });
+  });
+}
+
+window.showConfirm = showConfirm;
+
+/* =========================================================
+   TOAST NOTIFICATIONS
+   Bottom-right popup messages
+   ========================================================= */
+
+function showToast(message, type) {
+  // type: "success" | "error" | "info" (default "info")
+  type = type || "info";
+
+  // Remove existing toast container if empty
+  let container = document.getElementById("toastContainer");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "toastContainer";
+    container.className = "toast-container";
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement("div");
+  toast.className = "toast toast-" + type;
+  toast.innerHTML = escapeHTML(message);
+  container.appendChild(toast);
+
+  // Animate in
+  setTimeout(function() { toast.classList.add("toast-show"); }, 10);
+
+  // Auto-remove after 4 seconds
+  setTimeout(function() {
+    toast.classList.remove("toast-show");
+    setTimeout(function() { toast.remove(); }, 300);
+  }, 4000);
+}
+
+window.showToast = showToast;
+
+/* =========================================================
+   LOADING SKELETONS
+   ========================================================= */
+
+function buildPostSkeleton() {
+  return '<div class="skel-post-card">' +
+    '<div class="skel-vote-col">' +
+      '<div class="skel skel-vote-btn"></div>' +
+      '<div class="skel skel-score"></div>' +
+    '</div>' +
+    '<div class="skel-content">' +
+      '<div class="skel skel-badge"></div>' +
+      '<div class="skel skel-title"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line short"></div>' +
+      '<div class="skel-meta">' +
+        '<div class="skel skel-avatar"></div>' +
+        '<div class="skel skel-meta-item"></div>' +
+        '<div class="skel skel-meta-item"></div>' +
+        '<div class="skel skel-meta-item"></div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showPostSkeletons(containerId, count) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const n = count || 3;
+  let html = '<div class="skeleton-list">';
+  for (let i = 0; i < n; i++) html += buildPostSkeleton();
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+window.buildPostSkeleton  = buildPostSkeleton;
+window.showPostSkeletons  = showPostSkeletons;
+
+/* =========================================================
+   COMMENT SKELETONS
+   ========================================================= */
+
+function buildCommentSkeleton() {
+  return '<div class="skel-comment">' +
+    '<div class="skel skel-avatar-lg"></div>' +
+    '<div class="skel-comment-body">' +
+      '<div class="skel skel-line-meta"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line short"></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showCommentSkeletons(containerId, count) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const n = count || 3;
+  let html = '';
+  for (let i = 0; i < n; i++) html += buildCommentSkeleton();
+  container.innerHTML = html;
+}
+
+window.buildCommentSkeleton  = buildCommentSkeleton;
+window.showCommentSkeletons  = showCommentSkeletons;
+
+/* =========================================================
+   REPORT SKELETONS
+   ========================================================= */
+
+function buildReportSkeleton() {
+  return '<div class="skel-report-card">' +
+    '<div class="skel skel-badge"></div>' +
+    '<div class="skel skel-title"></div>' +
+    '<div class="skel skel-line"></div>' +
+    '<div class="skel skel-line short"></div>' +
+    '<div class="skel-report-actions">' +
+      '<div class="skel skel-action-btn"></div>' +
+      '<div class="skel skel-action-btn"></div>' +
+      '<div class="skel skel-action-btn"></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showReportSkeletons(containerId, count) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const n = count || 3;
+  let html = '';
+  for (let i = 0; i < n; i++) html += buildReportSkeleton();
+  container.innerHTML = html;
+}
+
+window.buildReportSkeleton  = buildReportSkeleton;
+window.showReportSkeletons  = showReportSkeletons;
+
+/* =========================================================
+   POST DETAIL SKELETON (large card)
+   ========================================================= */
+
+function buildPostDetailSkeleton() {
+  return '<div class="skel-post-detail">' +
+    '<div class="skel-detail-vote">' +
+      '<div class="skel skel-vote-btn"></div>' +
+      '<div class="skel skel-score"></div>' +
+    '</div>' +
+    '<div class="skel-detail-body">' +
+      '<div class="skel skel-badge"></div>' +
+      '<div class="skel skel-title-lg"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line short"></div>' +
+      '<div class="skel-detail-meta">' +
+        '<div class="skel skel-avatar"></div>' +
+        '<div class="skel skel-meta-item"></div>' +
+        '<div class="skel skel-meta-item"></div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showPostDetailSkeleton(containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = buildPostDetailSkeleton();
+}
+
+window.buildPostDetailSkeleton = buildPostDetailSkeleton;
+window.showPostDetailSkeleton = showPostDetailSkeleton;
+
+/* =========================================================
+   PROFILE SKELETON (header + post list)
+   ========================================================= */
+
+function buildProfileHeaderSkeleton() {
+  return '<div class="skel-profile-header">' +
+    '<div class="skel skel-avatar-xl"></div>' +
+    '<div class="skel-profile-meta">' +
+      '<div class="skel skel-title-lg"></div>' +
+      '<div class="skel skel-line short"></div>' +
+      '<div class="skel skel-line"></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showProfileSkeleton(containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  let html = buildProfileHeaderSkeleton();
+  html += '<div class="skeleton-list">';
+  for (let i = 0; i < 3; i++) html += buildPostSkeleton();
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+window.buildProfileHeaderSkeleton = buildProfileHeaderSkeleton;
+window.showProfileSkeleton = showProfileSkeleton;
+
+/* =========================================================
+   USER CARD SKELETON (search page - users tab)
+   ========================================================= */
+
+function buildUserCardSkeleton() {
+  return '<div class="skel-user-card">' +
+    '<div class="skel skel-avatar-lg"></div>' +
+    '<div class="skel-user-body">' +
+      '<div class="skel skel-title"></div>' +
+      '<div class="skel skel-line short"></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function showUserSkeletons(containerId, count) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const n = count || 3;
+  let html = '';
+  for (let i = 0; i < n; i++) html += buildUserCardSkeleton();
+  el.innerHTML = html;
+}
+
+window.buildUserCardSkeleton = buildUserCardSkeleton;
+window.showUserSkeletons = showUserSkeletons;
+
+/* =========================================================
+   NOTIFICATION ROW SKELETON (bell dropdown)
+   ========================================================= */
+
+function buildNotifRowSkeleton() {
+  return '<div class="skel-notif-row">' +
+    '<div class="skel skel-avatar"></div>' +
+    '<div class="skel-notif-body">' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line short"></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function buildNotifSkeletonBlock() {
+  let html = '';
+  for (let i = 0; i < 3; i++) html += buildNotifRowSkeleton();
+  return html;
+}
+
+window.buildNotifRowSkeleton = buildNotifRowSkeleton;
+window.buildNotifSkeletonBlock = buildNotifSkeletonBlock;
+
+/* =========================================================
+   BANNED USER FILTER (Option F)
+   60-second cache so we don't hit the DB on every fetch
+   ========================================================= */
+
+let _bannedIdsCache = null;
+let _bannedIdsCacheTime = 0;
+
+async function getBannedUserIds() {
+  const now = Date.now();
+  // Cache valid for 60 seconds
+  if (_bannedIdsCache && (now - _bannedIdsCacheTime) < 60000) {
+    return _bannedIdsCache;
+  }
+  try {
+    const { data } = await _sb
+      .from("profiles")
+      .select("id")
+      .eq("banned", true);
+    _bannedIdsCache = new Set((data || []).map(function(p) { return p.id; }));
+    _bannedIdsCacheTime = now;
+    return _bannedIdsCache;
+  } catch (e) {
+    console.warn("getBannedUserIds failed:", e);
+    return _bannedIdsCache || new Set();
+  }
+}
+
+function clearBannedIdsCache() {
+  _bannedIdsCache = null;
+  _bannedIdsCacheTime = 0;
+}
+
+window.getBannedUserIds = getBannedUserIds;
+window.clearBannedIdsCache = clearBannedIdsCache;
+
+/* =========================================================
+   MOBILE KEYBOARD DISMISS (Option H)
+   Tapping outside an input blurs it, closing the mobile keyboard
+   ========================================================= */
+
+(function setupMobileKeyboardDismiss() {
+  function isEditable(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+  }
+
+  function handleOutsideTap(e) {
+    const active = document.activeElement;
+    if (!isEditable(active)) return;
+    // If the tap was on another input/textarea, let focus move naturally
+    if (isEditable(e.target)) return;
+    // Otherwise blur → keyboard closes
+    active.blur();
+  }
+
+  // Passive so we don't block anything; only fires on real taps
+  document.addEventListener("touchstart", handleOutsideTap, { passive: true });
+
+  // Also handle click (for hybrid devices / stylus)
+  document.addEventListener("mousedown", handleOutsideTap, { passive: true });
+})();

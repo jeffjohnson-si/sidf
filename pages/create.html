@@ -214,8 +214,13 @@
           return;
         }
 
-        document.getElementById("createForm").style.display = "none";
-        document.getElementById("successMsg").style.display = "block";
+        // Success — show a toast, then redirect to the feed
+        if (typeof showToast === "function") {
+          showToast("Post created successfully!", "success");
+        }
+        setTimeout(function() {
+          window.location.href = "home.html";
+        }, 600);
       });
     }
 
@@ -238,6 +243,24 @@
           }
         }
       });
+    })();
+  
+    // ===== BAN ENFORCEMENT (runs first on every page) =====
+    (async function() {
+      if (typeof checkAndEnforceBan === "function") {
+        await checkAndEnforceBan();
+      }
+    })();
+  
+    // ===== GUEST GATE — redirect guests to landing page =====
+    (async function() {
+      try {
+        const user = await getCurrentUser();
+        if (!user) {
+          // Guest — send to landing
+          window.location.href = "../index.html";
+        }
+      } catch (e) { /* ignore */ }
     })();
   </script>
 

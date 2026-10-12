@@ -52,6 +52,9 @@
     let allUserMatches = [];
 
     async function init() {
+      if (typeof showPostSkeletons === "function") {
+        showPostSkeletons("tabContentPosts", 3);
+      }
       await renderNavbarAuth();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
@@ -163,6 +166,24 @@
     }
 
     init();
+  
+    // ===== BAN ENFORCEMENT (runs first on every page) =====
+    (async function() {
+      if (typeof checkAndEnforceBan === "function") {
+        await checkAndEnforceBan();
+      }
+    })();
+  
+    // ===== GUEST GATE — redirect guests to landing page =====
+    (async function() {
+      try {
+        const user = await getCurrentUser();
+        if (!user) {
+          // Guest — send to landing
+          window.location.href = "../index.html";
+        }
+      } catch (e) { /* ignore */ }
+    })();
   </script>
 
 </body>
