@@ -3360,3 +3360,36 @@ ol.md-list { list-style: decimal; }
   width: 62%;
   height: 62%;
 }
+
+/* =========================================================
+   AUTH FORM FIELD GROUP (for reset/forgot pages)
+   ========================================================= */
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 18px;
+}
+
+.field-group label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 6px;
+}
+
+.field-group input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  transition: border-color 0.15s ease;
+}
+
+.field-group input:focus {
+  outline: none;
+  border-color: #0057B8;
+}
