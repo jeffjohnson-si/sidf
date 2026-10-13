@@ -181,6 +181,36 @@ async function castVote(postId, voteType) {
     // First vote
     await _sb.from("votes").insert({ post_id: postId, user_id: user.id, vote_type: voteType });
     delta = voteType === "agree" ? 1 : -1;
+
+    // Notify post author — only on first vote (not on toggles or changes)
+    try {
+      const { data: postAuthor } = await _sb
+        .from("posts")
+        .select("author_id, title")
+        .eq("id", postId)
+        .single();
+
+      if (postAuthor && postAuthor.author_id && postAuthor.author_id !== user.id) {
+        const myProfile = await getUserProfile();
+        const myUsername = (myProfile && myProfile.username) || (user.email ? user.email.split("@")[0] : "someone");
+
+        const emoji = voteType === "agree" ? "\uD83D\uDC4D" : "\uD83D\uDC4E";
+        const verb = voteType === "agree" ? "Agreed on" : "Disagreed on";
+        const titlePreview = (postAuthor.title || "").slice(0, 80);
+
+        await createNotification({
+          userId: postAuthor.author_id,
+          actorId: user.id,
+          actorUsername: myUsername,
+          type: "vote",
+          postId: postId,
+          commentId: null,
+          preview: emoji + " " + verb + " your post: " + titlePreview
+        });
+      }
+    } catch (e) {
+      console.warn("Vote notification failed:", e);
+    }
   } else if (existing.vote_type === voteType) {
     // Clicked same option — remove vote
     await _sb.from("votes").delete().eq("id", existing.id);
@@ -191,7 +221,6 @@ async function castVote(postId, voteType) {
     delta = voteType === "agree" ? 2 : -2;
   }
 
-  // No longer update posts.votes — we compute the score live from the votes table
   return post.votes + delta;
 }
 
@@ -1137,6 +1166,9 @@ async function toggleNotifDropdown() {
       if (n.type === "reply") typeLabel = "replied to your comment";
       else if (n.type === "mention") typeLabel = "mentioned you";
       else if (n.type === "comment_on_post") typeLabel = "commented on your post";
+      else if (n.type === "vote") typeLabel = "voted on your post";
+      else if (n.type === "report_update") typeLabel = "";
+      else if (n.type === "warning") typeLabel = "";
 
       const unreadClass = n.is_read ? "" : " unread";
       const preview = (n.preview || "").slice(0, 80);
