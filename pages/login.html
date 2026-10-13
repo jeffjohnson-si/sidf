@@ -29,16 +29,22 @@
       </div>
 
       <form id="authForm" onsubmit="handleAuth(event)">
-        <label for="email">Email</label>
-        <input type="email" id="email" placeholder="you@example.com" required>
-
-        <div id="usernameWrap" style="display:none;">
-          <label for="username">Username</label>
-          <input type="text" id="username" placeholder="e.g. honiara_kiu" minlength="3" maxlength="30">
+        <div class="field-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" placeholder="you@example.com" required>
         </div>
 
-        <label for="password">Password</label>
-        <input type="password" id="password" placeholder="Your password" required minlength="6">
+        <div id="usernameWrap" style="display:none;">
+          <div class="field-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="e.g. honiara_kiu" minlength="3" maxlength="30">
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Your password" required minlength="6">
+        </div>
 
         <div style="text-align:right;margin-top:-8px;margin-bottom:12px;">
           <a href="forgot-password.html" style="font-size:13px;color:#0057B8;text-decoration:none;">Forgot password?</a>
