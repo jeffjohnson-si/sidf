@@ -1,6 +1,24 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>
+    // Fast auth check — if no session, bounce to landing page before render
+    (function() {
+      try {
+        var hasSession = false;
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") !== -1) {
+            hasSession = true;
+            break;
+          }
+        }
+        if (!hasSession) {
+          window.location.replace("../index.html");
+        }
+      } catch (e) { /* storage blocked — let page continue */ }
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Profile — SIDF</title>
