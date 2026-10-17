@@ -702,8 +702,9 @@ function renderAvatar(username, size, customColor, imageUrl) {
     return '<span class="' + cls + ' avatar-img-wrap avatar-clickable" ' + clickHandler + ' title="View profile picture"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
   }
 
-  // Fallback: Facebook-style silhouette (not clickable)
-  return '<span class="' + cls + ' avatar-default" title="' + escapeHTML(username || "") + '">' +
+  // Fallback: Facebook-style silhouette with user-chosen color
+  const color = (customColor && customColor.trim()) ? customColor : "#0057B8";
+  return '<span class="' + cls + ' avatar-default" style="background-color:' + color + ';" title="' + escapeHTML(username || "") + '">' +
     '<svg class="avatar-default-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
       '<path fill="currentColor" d="M12 12c2.761 0 5-2.239 5-5s-2.239-5-5-5-5 2.239-5 5 2.239 5 5 5zm0 2c-3.315 0-10 1.66-10 5v2h20v-2c0-3.34-6.685-5-10-5z"/>' +
     '</svg>' +
@@ -750,18 +751,29 @@ async function getUserComments(userId) {
 }
 
 /* Update the current user's profile */
-async function updateMyProfile(bio, avatarColor, displayName) {
-  const user = await getUserProfile();
+async function updateMyProfile(bio, color, displayName, newUsername) {
+  const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Not logged in" };
-  const updates = { bio: bio, avatar_color: avatarColor };
-  if (displayName !== undefined) {
-    updates.display_name = (displayName || "").slice(0, 40);
+
+  const payload = {
+    bio: bio,
+    avatar_color: color,
+    display_name: displayName
+  };
+
+  // Only add username if it is provided and valid
+  if (newUsername && newUsername.trim().length >= 3) {
+    payload.username = newUsername.trim().toLowerCase();
   }
-  const { error } = await _sb
-    .from("profiles")
-    .update(updates)
+
+  const { error } = await _sb.from("profiles")
+    .update(payload)
     .eq("id", user.id);
-  if (error) return { ok: false, error: error.message };
+
+  if (error) {
+    console.error("Update profile failed:", error);
+    return { ok: false, error: error.message };
+  }
   return { ok: true };
 }
 

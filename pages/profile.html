@@ -246,6 +246,8 @@
             '<span class="avatar-upload-hint">Max 2 MB · Square recommended</span>' +
           '</div>' +
         '</div>' +
+        '<label>Username (u/)</label>' +
+        '<input type="text" id="usernameInput" maxlength="30" placeholder="e.g. joffay" value="' + escapeHTML(currentProfile.username) + '">' +
         '<label>Display Name (optional, max 40 chars)</label>' +
         '<input type="text" id="displayNameInput" maxlength="40" placeholder="e.g. Jefferson Johnson" value="' + escapeHTML(currentProfile.display_name || "") + '">' +
         '<label>Bio (max 200 chars)</label>' +
@@ -342,6 +344,15 @@
       });
 
       document.getElementById("saveProfileBtn").addEventListener("click", async function() {
+        const usernameInput = document.getElementById("usernameInput");
+        const newUsername = usernameInput ? usernameInput.value.trim().toLowerCase() : currentProfile.username;
+        
+        if (newUsername && newUsername !== currentProfile.username) {
+          if (newUsername.length < 3) { showToast("Username must be at least 3 characters.", "error"); return; }
+          if (!/^[a-zA-Z0-9_]+$/.test(newUsername)) { showToast("Only letters, numbers, and underscores allowed.", "error"); return; }
+          const { data: existing } = await _sb.from("profiles").select("id").eq("username", newUsername).maybeSingle();
+          if (existing && existing.id !== currentProfile.id) { showToast("Username is already taken.", "error"); return; }
+        }
         const bio = document.getElementById("bioInput").value.trim();
         const displayNameInput = document.getElementById("displayNameInput");
         const displayName = displayNameInput ? displayNameInput.value.trim() : "";
@@ -371,7 +382,7 @@
 
         // Step 2: Save bio + color
         btn.textContent = "Saving...";
-        const result = await updateMyProfile(bio, selectedColor, displayName);
+        const result = await updateMyProfile(bio, selectedColor, displayName, newUsername);
         btn.disabled = false;
         btn.textContent = "Save Changes";
 
