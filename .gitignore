@@ -19,3 +19,6 @@ npm-debug.log*
 # Secrets
 .env
 .env.local
+
+# Temporary fix scripts
+fix*.js
