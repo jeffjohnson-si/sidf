@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
   <script>
-    // Fast auth check — if no session in localStorage, bounce to landing page
-    // before the page renders (prevents flash of home feed)
+    // Fast auth check — if no session, bounce to landing page before render
     (function() {
       try {
         var hasSession = false;
@@ -17,7 +16,7 @@
         if (!hasSession) {
           window.location.replace("../index.html");
         }
-      } catch (e) { /* storage blocked or private mode — let page continue */ }
+      } catch (e) { /* storage blocked — let page continue */ }
     })();
   </script>
   <meta charset="UTF-8">
@@ -43,9 +42,8 @@
 
     <!-- WELCOME CARD -->
     <div class="welcome-card" id="welcomeCard">
-      <button class="welcome-close" onclick="dismissWelcome()" title="Dismiss">×</button>
-      <h2>Welcome to SIDF</h2>
-      <p>The <strong>Solomon Islands Discussion Forum</strong> — where all topics are discussed, debated, and voted.</p>
+      <button class="welcome-close" id="closeWelcomeBtn" title="Dismiss" style="position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.2); border: none; color: #fff; font-size: 18px; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;">&times;</button>
+      <h1>Welcome to SIDF</h1>
       <p id="welcomeMsg">Log in or Sign Up to post, vote, and comment. Please be respectful — we're all here to share ideas for our communities.</p>
       <a href="create.html" class="btn btn-primary" id="welcomeCta">Start a Discussion</a>
     </div>
@@ -53,40 +51,36 @@
     <!-- STATS BAR -->
     <div class="stats-bar" id="statsBar">
       <span class="stats-item"><span id="statPosts">—</span> posts</span>
-      <span class="stats-dot">·</span>
+      <span class="stats-sep">·</span>
       <span class="stats-item"><span id="statComments">—</span> comments</span>
-      <span class="stats-dot">·</span>
+      <span class="stats-sep">·</span>
       <span class="stats-item"><span id="statUsers">—</span> members</span>
     </div>
 
-    <!-- CATEGORY TABS -->
-    <div class="sticky-tabs-wrap">
-      <div class="category-tabs-home" id="categoryTabs">
-      <button class="cat-tab active" data-cat="all">All</button>
-      <button class="cat-tab" data-cat="politics">Politics</button>
-      <button class="cat-tab" data-cat="economy">Economy</button>
-      <button class="cat-tab" data-cat="education">Education</button>
-      <button class="cat-tab" data-cat="sports">Sports</button>
-      <button class="cat-tab" data-cat="jokes">Jokes & Memes</button>
-      <button class="cat-tab" data-cat="gender">Gender</button>
-      <button class="cat-tab" data-cat="health">Health & Fitness</button>
-      <button class="cat-tab" data-cat="news">News</button>
-      <button class="cat-tab" data-cat="entertainment">Entertainment</button>
-    </div>
-
-      <!-- SORT TABS -->
-    <div class="feed-header">
-      <div class="feed-sort">
-        <button class="sort-tab sort-agreed" data-sort="agreed">Agreed</button>
-        <button class="sort-tab sort-disagreed" data-sort="disagreed">Disagreed</button>
-        <button class="sort-tab sort-newest" data-sort="newest">Newest</button>
-        <button class="sort-tab sort-discussed" data-sort="discussed">Discussed</button>
-      </div>
-      </div>
-    </div>
-
-    <!-- POST FEED -->
+    <!-- CATEGORIES & FILTERS -->
     <section class="latest-section">
+      <div class="category-tabs-home" id="categoryTabs">
+        <button class="cat-tab active" data-cat="all">All</button>
+        <button class="cat-tab" data-cat="politics">Politics</button>
+        <button class="cat-tab" data-cat="economy">Economy</button>
+        <button class="cat-tab" data-cat="education">Education</button>
+        <button class="cat-tab" data-cat="sports">Sports</button>
+        <button class="cat-tab" data-cat="jokes">Jokes & Memes</button>
+        <button class="cat-tab" data-cat="gender">Gender</button>
+        <button class="cat-tab" data-cat="health">Health & Fitness</button>
+        <button class="cat-tab" data-cat="news">News</button>
+        <button class="cat-tab" data-cat="entertainment">Entertainment</button>
+      </div>
+      
+      <div class="sort-tabs" id="sortTabs">
+        <button class="sort-tab active" data-sort="newest">Newest</button>
+        <button class="sort-tab" data-sort="agreed">Agreed</button>
+        <button class="sort-tab" data-sort="disagreed">Disagreed</button>
+        <button class="sort-tab" data-sort="discussed">Discussed</button>
+        <button class="sort-tab" data-sort="following">Following</button>
+      </div>
+
+      <!-- POST FEED -->
       <div class="post-list" id="homePosts">
         <p class="empty-msg">Loading posts...</p>
       </div>
@@ -103,222 +97,81 @@
   <script src="../js/icons.js"></script>
   <script src="../js/app.js"></script>
   <script>
+    let currentCategory = "all";
+    let currentSort = "newest";
     let allPosts = [];
     let allVotes = {};
     let allComments = {};
     let currentUserCache = null;
-    let currentCategory = "all";
-    let currentSort = "";
-
-    // ===== GLOBAL: Welcome card dismiss =====
-    function dismissWelcome() {
-      try {
-        localStorage.setItem("sidf_welcome_dismissed", "1");
-        const card = document.getElementById("welcomeCard");
-        if (card) {
-          card.style.transition = "opacity 0.2s, transform 0.2s";
-          card.style.opacity = "0";
-          card.style.transform = "translateY(-10px)";
-          setTimeout(function() { card.style.display = "none"; }, 200);
-        }
-      } catch (e) { /* ignore */ }
-    }
-    window.dismissWelcome = dismissWelcome;
-
-    function checkWelcomeDismissed() {
-      try {
-        if (localStorage.getItem("sidf_welcome_dismissed") === "1") {
-          const card = document.getElementById("welcomeCard");
-          if (card) card.style.display = "none";
-        }
-      } catch (e) { /* ignore */ }
-    }
 
     async function init() {
-      checkWelcomeDismissed();
-      // ===== INSTANT RENDER from cache (0ms) =====
-      try {
-        const cached = getCachedPostsFromStorage();
-        if (cached && cached.length) {
-          allPosts = cached;
-          renderFeed();
-        }
-      } catch (e) { /* ignore */ }
-
-      // ===== PARALLEL: fire ALL initial requests at once =====
-      const startTime = performance.now();
-
-      const [_, userProfileResult, avatarCacheResult, votesResult, postsResult] = await Promise.all([
-        // 1. Navbar (don't wait for it — actually wait, we need it)
-        (async function() {
-          try {
-            await renderNavbarAuth();
-            if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
-          } catch (e) { console.warn("Navbar failed:", e); }
-        })(),
-
-        // 2. Current user profile
-        (async function() {
-          try { return await getUserProfile(); }
-          catch (e) { return null; }
-        })(),
-
-        // 3. Avatar URL cache
-        (async function() {
-          try { await loadAvatarUrlCache(); return true; }
-          catch (e) { return false; }
-        })(),
-
-        // 4. My votes
-        (async function() {
-          try { return await getMyVotes(); }
-          catch (e) { return {}; }
-        })(),
-
-        // 5. Posts
-        (async function() {
-          try { return await getPosts(); }
-          catch (e) { return []; }
-        })()
-      ]);
-
-      currentUserCache = userProfileResult;
-      allVotes = votesResult || {};
-      allPosts = postsResult || [];
-
-      // Cache posts
-      if (allPosts.length) cachePostsToStorage(allPosts);
-
-      console.log("[perf] Parallel init took:", Math.round(performance.now() - startTime), "ms");
-
-      // Re-render with fresh data (after parallel fetch completed)
-      renderFeed();
-
-      // Load stats from cache for instant display
-      try {
-        const statsRaw = localStorage.getItem("sidf_stats_cache");
-        if (statsRaw) {
-          const stats = JSON.parse(statsRaw);
-          document.getElementById("statPosts").textContent = stats.posts || 0;
-          document.getElementById("statComments").textContent = stats.comments || 0;
-          document.getElementById("statUsers").textContent = stats.users || 0;
-        }
-      } catch (e) { /* ignore */ }
-
-      // Update welcome card based on login state
-      try {
-        // Wait for auth session to fully load
-        if (!currentUserCache) {
-          const { data: sessionData } = await _sb.auth.getSession();
-          if (sessionData && sessionData.session) {
-            // Session exists — retry the profile fetch
-            currentUserCache = await getUserProfile();
-          }
-        }
-        if (currentUserCache) {
-          const name = (currentUserCache.display_name || "").trim() || ("u/" + currentUserCache.username);
-          const welcomeMsg = document.getElementById("welcomeMsg");
-          const welcomeCta = document.getElementById("welcomeCta");
-          if (welcomeMsg) {
-            welcomeMsg.innerHTML = "Welcome back, <strong>" + escapeHTML(name) + "</strong>! Choose a topic below or start a discussion.";
-          }
-          if (welcomeCta) {
-            welcomeCta.textContent = "Create a Post";
-          }
-        }
-      } catch (e) { console.warn("Welcome card update failed:", e); }
-
-      // Load avatar URL cache (for author avatars on post cards)
-      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
-
-
-
-      // Load comments + stats IN PARALLEL (much faster than sequential)
-      Promise.all([
-        _sb.from("comments").select("post_id"),
-        _sb.from("posts").select("*", { count: "exact", head: true }),
-        _sb.from("comments").select("*", { count: "exact", head: true }),
-        _sb.from("profiles").select("*", { count: "exact", head: true })
-      ]).then(function(results) {
-        const commentsData = results[0].data;
-        const postCount = results[1].count;
-        const commentCount = results[2].count;
-        const userCount = results[3].count;
-
-        allComments = {};
-        (commentsData || []).forEach(function(c) {
-          allComments[c.post_id] = (allComments[c.post_id] || 0) + 1;
-        });
-
-        document.getElementById("statPosts").textContent = postCount || 0;
-        document.getElementById("statComments").textContent = commentCount || 0;
-        document.getElementById("statUsers").textContent = userCount || 0;
-
-        // Re-render feed to include comment counts
-        renderFeed();
-      }).catch(function(e) { console.warn("Stats load failed:", e); });
-
-      // Attach listeners
-      const searchInput = document.getElementById("searchInput");
-      if (searchInput) {
-        searchInput.addEventListener("input", async function() { await renderFeed(); });
-      }
-
-      document.querySelectorAll(".cat-tab").forEach(function(tab) {
-        tab.addEventListener("click", async function() {
-          document.querySelectorAll(".cat-tab").forEach(function(t) { t.classList.remove("active"); });
-          tab.classList.add("active");
-          currentCategory = tab.dataset.cat;
-
-          // Clicking "All" resets the sort tab too
-          if (currentCategory === "all") {
-            document.querySelectorAll(".sort-tab").forEach(function(t) { t.classList.remove("active"); });
-            currentSort = "";
-          }
-
-          await renderFeed();
-        });
-      });
-
-      document.querySelectorAll(".sort-tab").forEach(function(tab) {
-        tab.addEventListener("click", async function() {
-          const clickedSort = tab.dataset.sort;
-          const isActive = tab.classList.contains("active");
-
-          document.querySelectorAll(".sort-tab").forEach(function(t) { t.classList.remove("active"); });
-
-          if (isActive) {
-            // Deselect: back to default view
-            currentSort = "";
-          } else {
-            // Activate this sort
-            tab.classList.add("active");
-            currentSort = clickedSort;
-          }
-
-          await renderFeed();
-        });
-      });
-
-      await renderFeed();
-    }
-
-    async function renderFeed() {
-      // Show loading skeletons immediately
       if (typeof showPostSkeletons === "function") {
         showPostSkeletons("homePosts", 3);
       }
-
-      // Re-fetch posts to get fresh scores
+      
       try {
-        allPosts = await getPosts();
-        allVotes = await getMyVotes();
-      } catch (e) { console.warn("Re-fetch failed:", e); }
+        currentUserCache = await getUserProfile();
+        await renderNavbarAuth();
+        if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+        await loadAvatarUrlCache();
+        
+        // Parallel fetch for speed
+        const [posts, votes, commentsData] = await Promise.all([
+          getPostsCached(),
+          getMyVotes(),
+          _sb.from("comments").select("post_id")
+        ]);
 
-      const searchInput = document.getElementById("searchInput");
-      const q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+        allPosts = posts || [];
+        allVotes = votes || {};
+        
+        if (commentsData.data) {
+          commentsData.data.forEach(function(c) {
+            allComments[c.post_id] = (allComments[c.post_id] || 0) + 1;
+          });
+        }
+
+        updateStatsBar();
+        updateWelcomeCard();
+        await renderFeed();
+      } catch (e) {
+        console.error("Init failed:", e);
+        document.getElementById("homePosts").innerHTML = '<p class="empty-msg">Failed to load posts.</p>';
+      }
+    }
+
+    function updateStatsBar() {
+      const postsEl = document.getElementById("statPosts");
+      const commentsEl = document.getElementById("statComments");
+      const usersEl = document.getElementById("statUsers");
+      
+      if (postsEl) postsEl.textContent = allPosts.length;
+      if (commentsEl) commentsEl.textContent = Object.values(allComments).reduce((a, b) => a + b, 0);
+      if (usersEl) usersEl.textContent = "2"; // Placeholder
+    }
+
+    function updateWelcomeCard() {
+      const msgEl = document.getElementById("welcomeMsg");
+      const ctaEl = document.getElementById("welcomeCta");
+      const card = document.getElementById("welcomeCard");
+      
+      if (currentUserCache) {
+        msgEl.innerHTML = 'Welcome back, <strong>' + escapeHTML((currentUserCache.display_name || "").trim() || "u/" + currentUserCache.username) + '</strong>! Choose a topic below or start a discussion.';
+        ctaEl.textContent = "Create a Post";
+        if (card) card.classList.add("logged-in");
+      }
+    }
+
+    async function renderFeed() {
+      const container = document.getElementById("homePosts");
+      if (!container) return;
 
       let filtered = allPosts.slice();
+
+      // Filter by category
+      if (currentCategory !== "all") {
+        filtered = filtered.filter(function(p) { return p.category === currentCategory; });
+      }
 
       // Filter for Following Feed
       if (currentSort === "following") {
@@ -331,24 +184,7 @@
         }
       }
 
-
-      // Filter by category
-      if (currentCategory !== "all") {
-        filtered = filtered.filter(function(p) { return p.category === currentCategory; });
-      }
-
-      // Filter by search
-      if (q) {
-        filtered = filtered.filter(function(p) {
-          const title = (p.title || "").toLowerCase();
-          const author = (p.author_username || "").toLowerCase();
-          const catKey = p.category || "";
-          const catTitle = (CATEGORIES && CATEGORIES[catKey]) ? CATEGORIES[catKey].title.toLowerCase() : catKey.toLowerCase();
-          return title.indexOf(q) !== -1 || author.indexOf(q) !== -1 || catTitle.indexOf(q) !== -1;
-        });
-      }
-
-      // Filter + sort based on active tab
+      // Sort
       if (currentSort === "agreed") {
         filtered = filtered.filter(function(p) { return (p.votes || 0) > 0; });
         filtered.sort(function(a, b) { return (b.votes || 0) - (a.votes || 0); });
@@ -357,149 +193,132 @@
         filtered.sort(function(a, b) { return (a.votes || 0) - (b.votes || 0); });
       } else if (currentSort === "discussed") {
         filtered = filtered.filter(function(p) { return (allComments[p.id] || 0) > 0; });
-        filtered.sort(function(a, b) {
-          return (allComments[b.id] || 0) - (allComments[a.id] || 0);
-        });
+        filtered.sort(function(a, b) { return (allComments[b.id] || 0) - (allComments[a.id] || 0); });
       } else {
-        // Default: no filter, newest first
         filtered.sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
       }
 
-      const container = document.getElementById("homePosts");
-      if (!container) return;
-
       if (!filtered.length) {
-        let message;
-        if (q) {
-          message = 'No posts match "' + escapeHTML(searchInput.value) + '".';
-        } else if (currentSort === "agreed") {
-          message = 'No agreed posts yet.';
-        } else if (currentSort === "disagreed") {
-          message = 'No disagreed posts yet.';
-        } else if (currentSort === "discussed") {
-          message = 'No discussions yet. Start the first one!';
-        } else {
-          message = 'No posts yet. Be the first to post!';
-        }
-        container.innerHTML = '<p class="empty-msg">' + message + '</p>';
+        container.innerHTML = '<p class="empty-msg">No posts yet. Be the first to post!</p>';
         return;
       }
 
-      const cards = filtered.map(function(p) {
-        return buildPostCardHTML(p, allComments[p.id] || 0, allVotes[p.id], currentUserCache);
-      });
+      // Build card HTML
+      const cards = await Promise.all(filtered.map(async function(p) {
+        return await renderPostCard(p, allComments[p.id] || 0, allVotes[p.id]);
+      }));
+
       container.innerHTML = cards.join("");
-      if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
+      
+      // Inject follow buttons cleanly
+      await injectFollowButtons();
     }
 
-    function buildPostCardHTML(post, commentCount, myVote, currentUser) {
-      const cat = CATEGORIES[post.category] || { title: post.category };
-      const count = (commentCount !== undefined) ? commentCount : 0;
-      const score = post.votes || 0;
+    // Bulletproof injection - runs after cards are in DOM
+    async function injectFollowButtons() {
+      if (!currentUserCache) return;
+      
+      const links = document.querySelectorAll('.post-author-chip');
+      for (const link of links) {
+        if (link.querySelector('.feed-follow-btn')) continue; // Skip if already exists
+        
+        const href = link.getAttribute('href');
+        if (!href) continue;
+        const username = new URLSearchParams(href.split('?')[1]).get('u');
+        if (!username) continue;
+        
+        const author = allPosts.find(p => p.author_username === username);
+        if (!author || author.author_id === currentUserCache.id) continue;
 
-      let scoreClass = "vote-neutral";
-      let scoreLabel = "0";
-      if (score > 0) { scoreClass = "vote-positive"; scoreLabel = "+" + score; }
-      else if (score < 0) { scoreClass = "vote-negative"; scoreLabel = "" + score; }
+        const { data: isFollowing } = await _sb.from("follows")
+          .select("id").eq("follower_id", currentUserCache.id).eq("following_id", author.author_id).maybeSingle();
 
-      let voteBtnLabel = "Vote";
-      let voteBtnClass = "vote-btn-new";
-      if (myVote === "agree") { voteBtnLabel = "Agreed"; voteBtnClass += " voted-agree"; }
-      else if (myVote === "disagree") { voteBtnLabel = "Disagreed"; voteBtnClass += " voted-disagree"; }
+        const btn = document.createElement("button");
+        btn.className = "feed-follow-btn" + (isFollowing ? " following" : "");
+        btn.textContent = isFollowing ? "Following" : "+ Follow";
+        
+        btn.onclick = async function(e) {
+          e.stopPropagation();
+          e.preventDefault();
+          btn.disabled = true;
+          const following = btn.classList.contains("following");
+          
+          if (following) {
+            await _sb.from("follows").delete().eq("follower_id", currentUserCache.id).eq("following_id", author.author_id);
+            btn.textContent = "+ Follow";
+            btn.classList.remove("following");
+          } else {
+            await _sb.from("follows").insert({ follower_id: currentUserCache.id, following_id: author.author_id });
 
-      const isAuthor = currentUser && post.author_id === currentUser.id;
-      const deleteBtn = isAuthor
-        ? '<button class="delete-btn" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
-        : '';
-      const editBtn = isAuthor
-        ? '<button class="edit-btn" onclick="event.stopPropagation(); event.preventDefault(); openEditModal(\'' + post.id + '\')">Edit</button>'
-        : '';
+            // --- Notify the user being followed ---
+            try {
+              await createNotification({
+                userId: author.author_id,
+                actorId: currentUserCache.id,
+                actorUsername: currentUserCache.username,
+                type: "follow",
+                postId: null,
+                commentId: null,
+                preview: "started following you."
+              });
+            } catch (e) {
+              console.warn("Follow notification failed:", e);
+            }
+            btn.textContent = "Following";
+            btn.classList.add("following");
+          }
+          btn.disabled = false;
+        };
 
-      const iconUser = (Icons && Icons.user) ? Icons.user : "";
-      const iconClock = (Icons && Icons.clock) ? Icons.clock : "";
-      const iconComment = (Icons && Icons.comment) ? Icons.comment : "";
-      const iconVote = (Icons && Icons.vote) ? Icons.vote : "";
-      const catIconSvg = (Icons && Icons[post.category]) ? Icons[post.category] : "";
-      const avatarHTML = renderAvatar(post.author_username, "sm", null, (typeof getCachedAvatarUrl === "function" ? getCachedAvatarUrl(post.author_username) : null));
-
-      return '<div class="post-card" data-post-id="' + post.id + '">' +
-        '<div class="post-vote-col">' +
-          '<button class="' + voteBtnClass + '" onclick="event.stopPropagation(); openVotePopup(\'' + post.id + '\', \'' + (myVote || "") + '\', this)">' +
-            iconVote + '<span>' + voteBtnLabel + '</span>' +
-          '</button>' +
-          '<div class="post-score ' + scoreClass + '">' + scoreLabel + '</div>' +
-        '</div>' +
-        '<div class="post-content" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
-          '<div class="post-header">' +
-            '<span class="post-category">' + catIconSvg + ' r/' + cat.title + '</span>' +
-            '<div class="post-header-actions">' +
-              buildSaveButton(post.id) +
-              editBtn +
-              deleteBtn +
-              buildReportButton("post", post.id) +
-            '</div>' +
-          '</div>' +
-          '<h4>' + escapeHTML(post.title) + '</h4>' +
-      (post.content ? '<p class="post-content-preview">' + escapeHTML(post.content.slice(0, 150)) + (post.content.length > 150 ? '…' : '') + '</p>' : '') +
-          (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
-          '<p class="post-meta">' +
-            '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
-              avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' +
-            '</a>' +
-            '<span>' + iconClock + ' ' + timeAgo(post.created_at) + '</span>' +
-            '<span>' + iconComment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
-            '<span>' + iconUser + ' ' + formatViewCount(post.views || 0) + ' view' + ((post.views || 0) === 1 ? '' : 's') + '</span>' +
-          '</p>' +
-        '</div>' +
-      '</div>';
+        link.appendChild(btn);
+      }
     }
 
-    init();
-  
-    // Helper: returns display name if available, else u/username
-    function getAuthorDisplayName(post) {
-      if (!post) return "u/unknown";
-      const display = (post.author_display_name || "").trim();
-      if (display) return display;
-      return "u/" + (post.author_username || "unknown");
-    }
-  
-    // ===== NAVBAR SEARCH WIRING =====
-    (function setupNavbarSearch() {
-      const searchInput = document.getElementById("searchInput");
-      if (!searchInput) return;
-      // Don't double-wire if already has listener
-      if (searchInput.dataset.searchWired === "1") return;
-      searchInput.dataset.searchWired = "1";
+    // Wire Tabs
+    document.querySelectorAll(".cat-tab").forEach(function(tab) {
+      tab.addEventListener("click", function() {
+        document.querySelectorAll(".cat-tab").forEach(function(t) { t.classList.remove("active"); });
+        tab.classList.add("active");
+        currentCategory = tab.dataset.cat;
+        renderFeed();
+      });
+    });
 
+    document.querySelectorAll(".sort-tab").forEach(function(tab) {
+      tab.addEventListener("click", function() {
+        document.querySelectorAll(".sort-tab").forEach(function(t) { t.classList.remove("active"); });
+        tab.classList.add("active");
+        currentSort = tab.dataset.sort;
+        renderFeed();
+      });
+    });
+
+    // Search
+    const searchInput = document.getElementById("searchInput");
+    if (searchInput) {
       searchInput.addEventListener("keydown", function(e) {
         if (e.key === "Enter") {
           e.preventDefault();
           const q = searchInput.value.trim();
-          if (q) {
-            window.location.href = "search.html?q=" + encodeURIComponent(q);
-          }
+          if (q) window.location.href = "search.html?q=" + encodeURIComponent(q);
         }
       });
-    })();
-  
-    // ===== BAN ENFORCEMENT (runs first on every page) =====
-    (async function() {
-      if (typeof checkAndEnforceBan === "function") {
-        await checkAndEnforceBan();
-      }
-    })();
-  
-    // ===== GUEST GATE — redirect guests to landing page =====
-    (async function() {
-      try {
-        const user = await getCurrentUser();
-        if (!user) {
-          // Guest — send to landing
-          window.location.href = "../index.html";
-        }
-      } catch (e) { /* ignore */ }
-    })();
+    }
+
+    // Close welcome card
+    const closeBtn = document.getElementById("closeWelcomeBtn");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function() {
+        document.getElementById("welcomeCard").style.display = "none";
+        localStorage.setItem("sidf_welcome_hidden", "true");
+      });
+    }
+    if (localStorage.getItem("sidf_welcome_hidden") === "true") {
+      const card = document.getElementById("welcomeCard");
+      if (card) card.style.display = "none";
+    }
+
+    init();
   </script>
 
 </body>

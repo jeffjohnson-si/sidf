@@ -3393,3 +3393,102 @@ ol.md-list { list-style: decimal; }
   outline: none;
   border-color: #0057B8;
 }
+
+/* =========================================================
+   FEED FOLLOW BUTTON
+   ========================================================= */
+
+.feed-follow-btn {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid #0057B8;
+  background: transparent;
+  color: #0057B8;
+  cursor: pointer;
+  margin-left: 6px;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+
+.feed-follow-btn:hover {
+  background: #0057B8;
+  color: #fff;
+}
+
+.feed-follow-btn.following {
+  border-color: #ccc;
+  color: #666;
+}
+
+.feed-follow-btn.following:hover {
+  border-color: #E74C3C;
+  color: #E74C3C;
+  background: transparent;
+}
+
+.feed-follow-btn {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid #0057B8;
+  background: transparent;
+  color: #0057B8;
+  cursor: pointer;
+  margin-left: 6px;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.feed-follow-btn:hover {
+  background: #0057B8;
+  color: #fff;
+}
+.feed-follow-btn.following {
+  border-color: #ccc;
+  color: #666;
+}
+.feed-follow-btn.following:hover {
+  border-color: #E74C3C;
+  color: #E74C3C;
+  background: transparent;
+}
+
+.feed-follow-btn {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid #0057B8;
+  background: transparent;
+  color: #0057B8;
+  cursor: pointer;
+  margin-left: 6px;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.feed-follow-btn:hover { background: #0057B8; color: #fff; }
+.feed-follow-btn.following { border-color: #ccc; color: #666; }
+.feed-follow-btn.following:hover { border-color: #E74C3C; color: #E74C3C; }
+
+.feed-follow-btn {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid #0057B8;
+  background: transparent;
+  color: #0057B8;
+  cursor: pointer;
+  margin-left: 6px;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.feed-follow-btn:hover { background: #0057B8; color: #fff; }
+.feed-follow-btn.following { border-color: #ccc; color: #666; }
+.feed-follow-btn.following:hover { border-color: #E74C3C; color: #E74C3C; }

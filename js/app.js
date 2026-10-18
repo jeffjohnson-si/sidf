@@ -18,7 +18,6 @@ const CATEGORIES = {
   entertainment: { title: "Entertainment",    icon: "entertainment" },
 };
 
-/* Helper to render a category badge */
 function categoryBadge(catKey) {
   const cat = CATEGORIES[catKey] || { title: catKey, icon: null };
   const iconSvg = cat.icon && Icons[cat.icon] ? Icons[cat.icon] : "";
@@ -165,7 +164,6 @@ async function getMyVotes() {
 }
 
 async function castVote(postId, voteType) {
-  // voteType is "agree" or "disagree"
   const user = await getCurrentUser();
   if (!user) { window.location.href = "login.html"; return null; }
 
@@ -178,45 +176,27 @@ async function castVote(postId, voteType) {
   let delta = 0;
 
   if (!existing) {
-    // First vote
     await _sb.from("votes").insert({ post_id: postId, user_id: user.id, vote_type: voteType });
     delta = voteType === "agree" ? 1 : -1;
 
-    // Notify post author — only on first vote (not on toggles or changes)
     try {
-      const { data: postAuthor } = await _sb
-        .from("posts")
-        .select("author_id, title")
-        .eq("id", postId)
-        .single();
-
+      const { data: postAuthor } = await _sb.from("posts").select("author_id, title").eq("id", postId).single();
       if (postAuthor && postAuthor.author_id && postAuthor.author_id !== user.id) {
         const myProfile = await getUserProfile();
         const myUsername = (myProfile && myProfile.username) || (user.email ? user.email.split("@")[0] : "someone");
-
-        const emoji = voteType === "agree" ? "\uD83D\uDC4D" : "\uD83D\uDC4E";
+        const emoji = voteType === "agree" ? "👍" : "👎";
         const verb = voteType === "agree" ? "Agreed on" : "Disagreed on";
-        const titlePreview = (postAuthor.title || "").slice(0, 80);
-
         await createNotification({
-          userId: postAuthor.author_id,
-          actorId: user.id,
-          actorUsername: myUsername,
-          type: "vote",
-          postId: postId,
-          commentId: null,
-          preview: emoji + " " + verb + " your post: " + titlePreview
+          userId: postAuthor.author_id, actorId: user.id, actorUsername: myUsername,
+          type: "vote", postId: postId, commentId: null,
+          preview: emoji + " " + verb + " your post: " + (postAuthor.title || "").slice(0, 80)
         });
       }
-    } catch (e) {
-      console.warn("Vote notification failed:", e);
-    }
+    } catch (e) { console.warn("Vote notification failed:", e); }
   } else if (existing.vote_type === voteType) {
-    // Clicked same option — remove vote
     await _sb.from("votes").delete().eq("id", existing.id);
     delta = voteType === "agree" ? -1 : 1;
   } else {
-    // Changed vote — flips by 2 (undo old + apply new)
     await _sb.from("votes").update({ vote_type: voteType }).eq("id", existing.id);
     delta = voteType === "agree" ? 2 : -2;
   }
@@ -229,7 +209,6 @@ async function getComments(postId) {
   const { data, error } = await _sb.from("comments")
     .select("*").eq("post_id", postId).order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
-  // Mask comments by banned users (Option F)
   const bannedIds = await getBannedUserIds();
   return (data || []).map(function(c) {
     if (bannedIds.has(c.author_id)) {
@@ -256,34 +235,20 @@ async function addComment(postId, authorId, authorUsername, text) {
     .single();
   if (error) { console.error(error); return null; }
 
-  // ---- Notifications ----
   try {
-    // 1. Notify the post author
-    const { data: post } = await _sb.from("posts")
-      .select("author_id").eq("id", postId).single();
+    const { data: post } = await _sb.from("posts").select("author_id").eq("id", postId).single();
     if (post && post.author_id && post.author_id !== authorId) {
       await createNotification({
-        userId: post.author_id,
-        actorId: authorId,
-        actorUsername: authorUsername,
-        type: "comment_on_post",
-        postId: postId,
-        commentId: data.id,
-        preview: text
+        userId: post.author_id, actorId: authorId, actorUsername: authorUsername,
+        type: "comment_on_post", postId: postId, commentId: data.id, preview: text
       });
     }
-
-    // 2. Notify any @mentioned users
     const mentions = extractMentions(text);
     for (const u of mentions) {
       if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
       await notifyUserByUsername(u, {
-        actorId: authorId,
-        actorUsername: authorUsername,
-        type: "mention",
-        postId: postId,
-        commentId: data.id,
-        preview: text
+        actorId: authorId, actorUsername: authorUsername, type: "mention",
+        postId: postId, commentId: data.id, preview: text
       });
     }
   } catch (e) { console.warn("Notification trigger failed:", e); }
@@ -301,11 +266,7 @@ async function deletePost(postId) {
   });
   if (!confirmed) return false;
   const { error } = await _sb.from("posts").delete().eq("id", postId);
-  if (error) {
-    console.error(error);
-    alert("Could not delete post: " + error.message);
-    return false;
-  }
+  if (error) { console.error(error); alert("Could not delete post: " + error.message); return false; }
   return true;
 }
 
@@ -318,11 +279,7 @@ async function deleteComment(commentId) {
   });
   if (!confirmed) return false;
   const { error } = await _sb.from("comments").delete().eq("id", commentId);
-  if (error) {
-    console.error(error);
-    alert("Could not delete comment: " + error.message);
-    return false;
-  }
+  if (error) { console.error(error); alert("Could not delete comment: " + error.message); return false; }
   return true;
 }
 
@@ -387,6 +344,19 @@ async function renderPostCard(post, commentCount, myVote) {
 
   const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
 
+  let followBtnHTML = "";
+  try {
+    const _u = await getCurrentUser();
+    if (_u && _u.id !== post.author_id) {
+      const { data: _f } = await _sb.from("follows").select("id").eq("follower_id", _u.id).eq("following_id", post.author_id).maybeSingle();
+      if (_f) {
+        followBtnHTML = '<button class="feed-follow-btn following" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">Following</button>';
+      } else {
+        followBtnHTML = '<button class="feed-follow-btn" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">+ Follow</button>';
+      }
+    }
+  } catch(e) {}
+
   return '<div class="post-card" data-post-id="' + post.id + '">' +
     '<div class="post-vote-col">' +
       '<button class="' + voteBtnClass + '" onclick="event.stopPropagation(); openVotePopup(\'' + post.id + '\', \'' + (myVote || "") + '\', this)">' +
@@ -409,7 +379,7 @@ async function renderPostCard(post, commentCount, myVote) {
       (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
       '<p class="post-meta">' +
         '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
-          avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' +
+          avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' + followBtnHTML +
         '</a>' +
         '<span>' + Icons.clock + ' ' + timeAgo(post.created_at) + '</span>' +
         '<span>' + Icons.comment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
@@ -445,11 +415,9 @@ async function renderPostList(posts, containerId) {
 }
 
 async function handleVote(postId, direction, btn) {
-  // Legacy — redirects to new system
   await castVote(postId, direction === "up" ? "agree" : "disagree");
   window.location.reload();
 }
-
 
 function sortPosts(posts, mode) {
   const copy = posts.slice();
@@ -478,7 +446,6 @@ async function renderNavbarAuth() {
   const user = await getUserProfile();
 
   if (user) {
-    // Fetch current user's custom avatar color if any
     let navColor = null;
     let navAvatarUrl = null;
     try {
@@ -488,7 +455,6 @@ async function renderNavbarAuth() {
     } catch (e) { /* ignore */ }
     const avatarHTML = renderAvatar(user.username, "sm", navColor, navAvatarUrl);
 
-    // Unread notification count
     let unreadCount = 0;
     try { unreadCount = await getUnreadNotificationCount(); } catch (e) { /* ignore */ }
     const badgeHTML = unreadCount > 0
@@ -537,7 +503,7 @@ window.getPosts         = getPosts;
 window.getPost          = getPost;
 window.addPost          = addPost;
 window.getMyVotes       = getMyVotes;
-window.castVote     = castVote;
+window.castVote         = castVote;
 window.getComments      = getComments;
 window.addComment       = addComment;
 window.escapeHTML       = escapeHTML;
@@ -551,19 +517,17 @@ window.handleDeletePost    = handleDeletePost;
 window.handleDeleteComment = handleDeleteComment;
 window.sortPosts        = sortPosts;
 window.renderNavbarAuth = renderNavbarAuth;
+
 /* ---------- SMART LOGO BEHAVIOR ---------- */
-/* On pages with a logo (#logoLink), decide where to send the user */
 async function attachLogoBehavior() {
   const logo = document.getElementById("logoLink");
   if (!logo) return;
 
-  // Only apply on pages inside /pages/ (relative paths)
   const inPages = window.location.pathname.includes("/pages/");
   if (!inPages) return;
 
   const user = await getCurrentUser();
   if (user) {
-    // Logged in: send admins to their panel, everyone else to the feed
     let isAdmin = false;
     try {
       if (typeof isCurrentUserAdmin === "function") {
@@ -577,12 +541,12 @@ async function attachLogoBehavior() {
       logo.setAttribute("href", "home.html");
     }
   } else {
-    // Logged out: clicking the logo goes to the landing page
     logo.setAttribute("href", "../index.html");
   }
 }
 
 window.attachLogoBehavior = attachLogoBehavior;
+
 /* ---------- VOTE POPUP ---------- */
 let _activePopup = null;
 
@@ -620,12 +584,10 @@ async function openVotePopup(postId, currentVote, anchorBtn) {
 
   document.body.appendChild(popup);
 
-  // Position under the button
   const popupRect = popup.getBoundingClientRect();
   let top = rect.bottom + window.scrollY + 6;
   let left = rect.left + window.scrollX;
 
-  // Keep on screen
   if (left + popupRect.width > window.innerWidth - 16) {
     left = window.innerWidth - popupRect.width - 16;
   }
@@ -636,7 +598,6 @@ async function openVotePopup(postId, currentVote, anchorBtn) {
 
   _activePopup = popup;
 
-  // Close when clicking outside
   setTimeout(() => {
     document.addEventListener("click", closeVotePopupOutside, { once: true });
   }, 0);
@@ -651,7 +612,6 @@ function closeVotePopupOutside(e) {
 async function castVoteFromPopup(postId, voteType) {
   closeVotePopup();
   await castVote(postId, voteType);
-  // Find the post card and refresh it
   const card = document.querySelector('.post-card[data-post-id="' + postId + '"]');
   if (card) {
     const post = await getPost(postId);
@@ -664,23 +624,15 @@ async function castVoteFromPopup(postId, voteType) {
 window.openVotePopup = openVotePopup;
 window.closeVotePopup = closeVotePopup;
 window.castVoteFromPopup = castVoteFromPopup;
+
 /* =========================================================
    PHASE 3 — User Profiles & Avatars
    ========================================================= */
 
-/* Deterministic color from username (same name = same color) */
 function getAvatarColor(username) {
   const palette = [
-    "#0057B8", /* SIDF blue */
-    "#00A651", /* SIDF green */
-    "#E67E22", /* orange */
-    "#8E44AD", /* purple */
-    "#E74C3C", /* red */
-    "#16A085", /* teal */
-    "#2980B9", /* lighter blue */
-    "#F39C12", /* amber */
-    "#E84393", /* pink */
-    "#34495E"  /* slate */
+    "#0057B8", "#00A651", "#E67E22", "#8E44AD", "#E74C3C",
+    "#16A085", "#2980B9", "#F39C12", "#E84393", "#34495E"
   ];
   if (!username) return palette[0];
   let hash = 0;
@@ -691,18 +643,15 @@ function getAvatarColor(username) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-/* Render a small avatar circle with the user's first letter */
 function renderAvatar(username, size, customColor, imageUrl) {
   const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
 
-  // If we have a real profile picture, show it (and make it clickable for lightbox)
   if (imageUrl && imageUrl.trim()) {
     const escapedUrl = imageUrl.replace(/'/g, "\\'");
     const clickHandler = 'onclick="event.stopPropagation(); event.preventDefault(); openLightbox(\'' + escapedUrl + '\')"';
     return '<span class="' + cls + ' avatar-img-wrap avatar-clickable" ' + clickHandler + ' title="View profile picture"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
   }
 
-  // Fallback: Facebook-style silhouette with user-chosen color
   const color = (customColor && customColor.trim()) ? customColor : "#0057B8";
   return '<span class="' + cls + ' avatar-default" style="background-color:' + color + ';" title="' + escapeHTML(username || "") + '">' +
     '<svg class="avatar-default-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -711,18 +660,16 @@ function renderAvatar(username, size, customColor, imageUrl) {
   '</span>';
 }
 
-/* Fetch a profile by username */
 async function getUserProfileByName(username) {
   const { data, error } = await _sb
     .from("profiles")
     .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
-    .ilike("username", username) // Case-insensitive lookup
+    .ilike("username", username)
     .maybeSingle();
   if (error) { console.error(error); return null; }
   return data;
 }
 
-/* Fetch posts by a specific user id */
 async function getUserPosts(userId) {
   const { data, error } = await _sb
     .from("posts")
@@ -730,13 +677,11 @@ async function getUserPosts(userId) {
     .eq("author_id", userId)
     .order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
-  // Filter out banned users' own posts on profile (Option F)
   const bannedIds = await getBannedUserIds();
   if (bannedIds.has(userId)) return [];
   return data || [];
 }
 
-/* Fetch comments by a specific user id */
 async function getUserComments(userId) {
   const { data, error } = await _sb
     .from("comments")
@@ -744,13 +689,11 @@ async function getUserComments(userId) {
     .eq("author_id", userId)
     .order("created_at", { ascending: false });
   if (error) { console.error(error); return []; }
-  // Filter out banned users' comments on profile (Option F)
   const bannedIds = await getBannedUserIds();
   if (bannedIds.has(userId)) return [];
   return data || [];
 }
 
-/* Update the current user's profile */
 async function updateMyProfile(bio, color, displayName, newUsername) {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Not logged in" };
@@ -761,7 +704,6 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
     display_name: displayName
   };
 
-  // Only add username if it is provided and valid
   if (newUsername && newUsername.trim().length >= 3) {
     payload.username = newUsername.trim().toLowerCase();
   }
@@ -777,7 +719,6 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
   return { ok: true, username: payload.username || newUsername || null };
 }
 
-/* Get the current user's full profile (with bio, color) */
 async function getMyFullProfile() {
   const user = await getCurrentUser();
   if (!user) return null;
@@ -790,7 +731,6 @@ async function getMyFullProfile() {
   return data;
 }
 
-/* Expose globally */
 window.getAvatarColor         = getAvatarColor;
 window.renderAvatar           = renderAvatar;
 window.getUserProfileByName   = getUserProfileByName;
@@ -803,7 +743,6 @@ window.getMyFullProfile       = getMyFullProfile;
    PHASE 4 — Threaded Replies + Mentions
    ========================================================= */
 
-/* Add a reply to a comment (or to another reply) */
 async function addReply(postId, parentId, authorId, authorUsername, text) {
   const { data, error } = await _sb.from("comments")
     .insert({
@@ -817,36 +756,23 @@ async function addReply(postId, parentId, authorId, authorUsername, text) {
     .single();
   if (error) { console.error(error); return null; }
 
-  // ---- Notifications ----
   try {
-    // 1. Notify the parent comment's author
     const { data: parent } = await _sb.from("comments")
       .select("author_id").eq("id", parentId).single();
     if (parent && parent.author_id && parent.author_id !== authorId) {
       await createNotification({
-        userId: parent.author_id,
-        actorId: authorId,
-        actorUsername: authorUsername,
-        type: "reply",
-        postId: postId,
-        commentId: data.id,
-        preview: text
+        userId: parent.author_id, actorId: authorId, actorUsername: authorUsername,
+        type: "reply", postId: postId, commentId: data.id, preview: text
       });
     }
 
-    // 2. Notify any @mentioned users
     const mentions = extractMentions(text);
     for (const u of mentions) {
       if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
-      // Skip if this is the parent author (they already got the reply notification)
       if (parent && parent.author_id) continue;
       await notifyUserByUsername(u, {
-        actorId: authorId,
-        actorUsername: authorUsername,
-        type: "mention",
-        postId: postId,
-        commentId: data.id,
-        preview: text
+        actorId: authorId, actorUsername: authorUsername, type: "mention",
+        postId: postId, commentId: data.id, preview: text
       });
     }
   } catch (e) { console.warn("Notification trigger failed:", e); }
@@ -854,7 +780,6 @@ async function addReply(postId, parentId, authorId, authorUsername, text) {
   return data;
 }
 
-/* Fetch all comments for a post (flat list) */
 async function getAllCommentsFlat(postId) {
   const { data, error } = await _sb.from("comments")
     .select("*")
@@ -863,7 +788,6 @@ async function getAllCommentsFlat(postId) {
   if (error) { console.error(error); return []; }
   const comments = data || [];
 
-  // Attach author display names
   try {
     const { data: profiles } = await _sb
       .from("profiles")
@@ -880,7 +804,6 @@ async function getAllCommentsFlat(postId) {
   return comments;
 }
 
-/* Build a nested tree from a flat comment list */
 function buildCommentTree(flatComments) {
   const byId = {};
   const roots = [];
@@ -897,7 +820,6 @@ function buildCommentTree(flatComments) {
     }
   });
 
-  // Sort each level: newest first
   function sortLevel(list) {
     list.sort(function(a, b) {
       return new Date(b.created_at) - new Date(a.created_at);
@@ -909,23 +831,19 @@ function buildCommentTree(flatComments) {
   return roots;
 }
 
-/* Fetch all usernames for @mention autocomplete */
 async function getAllUsernames() {
   const { data, error } = await _sb.from("profiles").select("username");
   if (error) { console.error(error); return []; }
   return (data || []).map(function(p) { return p.username; });
 }
 
-/* Parse @mentions in text and convert to clickable links (returns HTML) */
 function renderTextWithMentions(text) {
   const escaped = escapeHTML(text);
-  // Match @username (letters, numbers, underscores, 3-30 chars)
   return escaped.replace(/@([A-Za-z0-9_]{3,30})/g, function(match, username) {
     return '<a href="profile.html?u=' + encodeURIComponent(username) + '" class="mention">@' + username + '</a>';
   });
 }
 
-/* Expose globally */
 window.addReply                  = addReply;
 window.getAllCommentsFlat        = getAllCommentsFlat;
 window.buildCommentTree          = buildCommentTree;
@@ -934,30 +852,24 @@ window.renderTextWithMentions    = renderTextWithMentions;
 
 /* =========================================================
    MARKDOWN PARSER
-   Lightweight — supports bold, italic, links, quotes, lists, code
    ========================================================= */
 
 function parseMarkdown(text) {
   if (!text) return "";
-
-  // 1. Escape HTML first
   let html = escapeHTML(text);
 
-  // 2. Convert @mentions to links (before other parsing)
   html = html.replace(/@([A-Za-z0-9_]{3,30})/g, function(match, username) {
     return '<a href="profile.html?u=' + encodeURIComponent(username) + '" class="mention">@' + username + '</a>';
   });
 
-  // 3. Process line by line for lists and quotes
   const lines = html.split(/\r?\n/);
   const out = [];
   let inList = false;
-  let listType = null; // "ul" or "ol"
+  let listType = null;
 
   lines.forEach(function(line) {
     const trimmed = line.trim();
 
-    // Unordered list item
     if (/^- /.test(trimmed)) {
       if (!inList || listType !== "ul") {
         if (inList) out.push("</" + listType + ">");
@@ -969,7 +881,6 @@ function parseMarkdown(text) {
       return;
     }
 
-    // Ordered list item
     if (/^\d+\. /.test(trimmed)) {
       if (!inList || listType !== "ol") {
         if (inList) out.push("</" + listType + ">");
@@ -981,65 +892,47 @@ function parseMarkdown(text) {
       return;
     }
 
-    // Close list if we were in one
     if (inList) {
       out.push("</" + listType + ">");
       inList = false;
       listType = null;
     }
 
-    // Blockquote
     if (/^> /.test(trimmed)) {
       out.push('<blockquote class="md-quote">' + applyInlineMarkdown(trimmed.slice(2)) + '</blockquote>');
       return;
     }
 
-    // Empty line
     if (trimmed === "") {
       out.push("");
       return;
     }
 
-    // Regular paragraph line
     out.push('<p class="md-p">' + applyInlineMarkdown(trimmed) + '</p>');
   });
 
   if (inList) out.push("</" + listType + ">");
-
   return out.join("\n");
 }
 
-/* Inline markdown: bold, italic, code, links */
 function applyInlineMarkdown(text) {
-  // Bold (**text**)
   text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-
-  // Italic (*text* — but not ** which is bold)
   text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
-
-  // Inline code (`code`)
   text = text.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
-
-  // Links [text](url) — only allow http/https
   text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function(m, txt, url) {
     return '<a href="' + url + '" target="_blank" rel="noopener" class="md-link">' + txt + '</a>';
   });
-
   return text;
 }
 
-/* Expose globally */
 window.parseMarkdown = parseMarkdown;
 
 /* =========================================================
    PHASE 5 — Notifications
    ========================================================= */
 
-/* Create a notification */
 async function createNotification(opts) {
-  // opts: { userId, actorId, actorUsername, type, postId, commentId, preview }
   if (!opts.userId || !opts.actorId) return null;
-  // Don't notify yourself — unless it's a system/moderator message
   const systemTypes = ["report_update", "warning"];
   if (opts.userId === opts.actorId && !systemTypes.includes(opts.type)) return null;
 
@@ -1059,7 +952,6 @@ async function createNotification(opts) {
   return { ok: true };
 }
 
-/* Fetch current user's notifications */
 async function getMyNotifications(limit) {
   const user = await getCurrentUser();
   if (!user) return [];
@@ -1072,7 +964,6 @@ async function getMyNotifications(limit) {
   return data || [];
 }
 
-/* Get unread count for current user */
 async function getUnreadNotificationCount() {
   const user = await getCurrentUser();
   if (!user) return 0;
@@ -1084,7 +975,6 @@ async function getUnreadNotificationCount() {
   return count || 0;
 }
 
-/* Mark all of the current user's notifications as read */
 async function markAllNotificationsRead() {
   const user = await getCurrentUser();
   if (!user) return;
@@ -1094,23 +984,20 @@ async function markAllNotificationsRead() {
     .eq("is_read", false);
 }
 
-/* Mark one notification as read */
 async function markNotificationRead(id) {
   await _sb.from("notifications").update({ is_read: true }).eq("id", id);
 }
 
-/* Extract @mentions from text */
 function extractMentions(text) {
   if (!text) return [];
   const matches = text.match(/@([A-Za-z0-9_]{3,30})/g) || [];
   return matches.map(function(m) { return m.slice(1); });
 }
 
-/* Notify a user by username */
 async function notifyUserByUsername(username, opts) {
   if (!username) return null;
   const { data: target } = await _sb.from("profiles")
-    .ilike("username", username) // Case-insensitive lookup
+    .select("id, username").ilike("username", username).maybeSingle();
   if (!target) return null;
   return createNotification({
     userId: target.id,
@@ -1149,8 +1036,6 @@ async function toggleNotifDropdown() {
   const user = await getCurrentUser();
   if (!user) return;
 
-
-  // Create the dropdown immediately with a skeleton
   const dropdown = document.createElement("div");
   dropdown.className = "notif-dropdown";
   dropdown.id = "notifDropdown";
@@ -1168,7 +1053,6 @@ async function toggleNotifDropdown() {
 
   const notifications = await getMyNotifications(20);
 
-
   let itemsHTML;
   if (!notifications.length) {
     itemsHTML = '<div class="notif-empty">No notifications yet.</div>';
@@ -1179,13 +1063,14 @@ async function toggleNotifDropdown() {
       else if (n.type === "mention") typeLabel = "mentioned you";
       else if (n.type === "comment_on_post") typeLabel = "commented on your post";
       else if (n.type === "vote") typeLabel = "voted on your post";
+      else if (n.type === "follow") typeLabel = "started following you";
       else if (n.type === "report_update") typeLabel = "";
       else if (n.type === "warning") typeLabel = "";
 
       const unreadClass = n.is_read ? "" : " unread";
       const preview = (n.preview || "").slice(0, 80);
 
-      return '<div class="notif-item' + unreadClass + '" onclick="openNotification(\'' + n.id + '\', \'' + n.post_id + '\', \'' + (n.comment_id || '') + '\')">' +
+      return '<div class="notif-item' + unreadClass + '" onclick="openNotification(\'' + n.id + '\', \'' + n.post_id + '\', \'' + (n.comment_id || '') + '\', \'' + n.actor_username + '\', \'' + n.type + '\')">' +
         '<div class="notif-header">' +
           '<strong>u/' + escapeHTML(n.actor_username) + '</strong> ' + typeLabel +
         '</div>' +
@@ -1245,9 +1130,15 @@ async function markAllReadAndReload() {
   }
 }
 
-async function openNotification(id, postId, commentId) {
+async function openNotification(id, postId, commentId, actorUsername, type) {
   await markNotificationRead(id);
   closeNotifDropdown();
+
+  if (type === "follow" && actorUsername) {
+    window.location.href = "profile.html?u=" + encodeURIComponent(actorUsername);
+    return;
+  }
+
   if (!postId) return;
   let url = "post.html?id=" + postId;
   if (commentId) url += "&comment=" + commentId;
@@ -1267,18 +1158,15 @@ async function uploadImage(file) {
   const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Validate size (5 MB)
   if (file.size > 5 * 1024 * 1024) {
     return { ok: false, error: "Image must be under 5 MB" };
   }
 
-  // Validate type
   const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
   if (!allowed.includes(file.type)) {
     return { ok: false, error: "Only JPG, PNG, GIF, or WebP images are allowed" };
   }
 
-  // Generate unique filename: userId-timestamp.ext
   const ext = file.name.split('.').pop().toLowerCase() || "jpg";
   const fileName = user.id + "-" + Date.now() + "." + ext;
 
@@ -1294,7 +1182,6 @@ async function uploadImage(file) {
     return { ok: false, error: error.message };
   }
 
-  // Get the public URL
   const { data: urlData } = _sb.storage
     .from("post-images")
     .getPublicUrl(fileName);
@@ -1382,7 +1269,6 @@ async function toggleSavePost(postId, event) {
     await savePost(postId);
   }
 
-  // Update the button visually
   const btn = document.querySelector('.save-btn[data-post-id="' + postId + '"]');
   if (btn) {
     const nowSaved = !currentlySaved;
@@ -1435,7 +1321,6 @@ async function getMySavedPosts() {
     .select("*").in("id", postIds);
   if (pErr) { console.error(pErr); return []; }
 
-  // Preserve save order (newest saves first)
   const byId = {};
   (posts || []).forEach(function(p) { byId[p.id] = p; });
   return saves.map(function(s) { return byId[s.post_id]; }).filter(Boolean);
@@ -1481,22 +1366,18 @@ async function uploadAvatar(file) {
   const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Validate size (2 MB)
   if (file.size > 2 * 1024 * 1024) {
     return { ok: false, error: "Image must be under 2 MB" };
   }
 
-  // Validate type
   const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
   if (allowed.indexOf(file.type) === -1) {
     return { ok: false, error: "Only JPG, PNG, GIF, or WebP images allowed" };
   }
 
-  // Unique filename: userId-timestamp.ext
   const ext = file.name.split('.').pop().toLowerCase() || "jpg";
   const fileName = user.id + "-" + Date.now() + "." + ext;
 
-  // Upload
   const { error: uploadError } = await _sb.storage
     .from("avatars")
     .upload(fileName, file, {
@@ -1509,12 +1390,10 @@ async function uploadAvatar(file) {
     return { ok: false, error: uploadError.message };
   }
 
-  // Get public URL
   const { data: urlData } = _sb.storage
     .from("avatars")
     .getPublicUrl(fileName);
 
-  // Update the profile row
   const { error: dbError } = await _sb.from("profiles")
     .update({ avatar_url: urlData.publicUrl })
     .eq("id", user.id);
@@ -1531,7 +1410,6 @@ async function removeAvatar() {
   const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Clear the avatar_url in the profile
   const { error } = await _sb.from("profiles")
     .update({ avatar_url: "" })
     .eq("id", user.id);
@@ -1548,7 +1426,6 @@ window.removeAvatar = removeAvatar;
 
 /* =========================================================
    AVATAR URL CACHE
-   Fetches all profile avatar URLs once, so post cards can use them
    ========================================================= */
 
 let _avatarUrlCache = null;
@@ -1577,11 +1454,10 @@ window.getCachedAvatarUrl = getCachedAvatarUrl;
 
 /* =========================================================
    SPEED — Posts Cache
-   Caches posts in localStorage for instant rendering
    ========================================================= */
 
 const POSTS_CACHE_KEY = "sidf_posts_cache";
-const POSTS_CACHE_MAX_AGE = 5 * 60 * 1000; // 5 minutes
+const POSTS_CACHE_MAX_AGE = 5 * 60 * 1000;
 
 function cachePostsToStorage(posts) {
   try {
@@ -1591,7 +1467,7 @@ function cachePostsToStorage(posts) {
     };
     localStorage.setItem(POSTS_CACHE_KEY, JSON.stringify(payload));
   } catch (e) {
-    // Storage might be full or disabled — fail silently
+    // Storage might be full or disabled
   }
 }
 
@@ -1601,7 +1477,6 @@ function getCachedPostsFromStorage() {
     if (!raw) return null;
     const payload = JSON.parse(raw);
     if (!payload || !payload.timestamp) return null;
-    // Check age
     const age = Date.now() - payload.timestamp;
     if (age > POSTS_CACHE_MAX_AGE) return null;
     return payload.posts || null;
@@ -1613,11 +1488,9 @@ function getCachedPostsFromStorage() {
 async function getPostsCached(category, options) {
   const forceFresh = options && options.fresh;
 
-  // 1. If we have cache and not forcing fresh, use it first
   if (!forceFresh) {
     const cached = getCachedPostsFromStorage();
     if (cached) {
-      // Filter by category if needed
       if (category) {
         return cached.filter(function(p) { return p.category === category; });
       }
@@ -1625,7 +1498,6 @@ async function getPostsCached(category, options) {
     }
   }
 
-  // 2. Otherwise fetch fresh
   const fresh = await getPosts(category);
   cachePostsToStorage(fresh);
   return fresh;
@@ -1657,7 +1529,6 @@ window.getCommentDisplayName = getCommentDisplayName;
 
 /* =========================================================
    USER SEARCH
-   Fuzzy search users by username or display name
    ========================================================= */
 
 function fuzzyMatchUser(query, target) {
@@ -1673,18 +1544,15 @@ async function getUsersBySearch(query) {
   if (!query || !query.trim()) return [];
   const q = query.trim().toLowerCase();
 
-  // Fetch all profiles
   const { data, error } = await _sb.from("profiles")
     .select("id, username, display_name, bio, avatar_url, avatar_color, created_at");
   if (error) { console.error(error); return []; }
   const profiles = data || [];
 
-  // Filter by fuzzy match on username or display name
   const matches = profiles.filter(function(p) {
     return fuzzyMatchUser(q, p.username || "") || fuzzyMatchUser(q, p.display_name || "");
   });
 
-  // Enrich with post counts
   if (matches.length) {
     try {
       const ids = matches.map(function(p) { return p.id; });
@@ -1701,7 +1569,6 @@ async function getUsersBySearch(query) {
     } catch (e) { /* non-critical */ }
   }
 
-  // Sort: exact display name match first, then by post count
   matches.sort(function(a, b) {
     const aDisp = (a.display_name || "").toLowerCase();
     const bDisp = (b.display_name || "").toLowerCase();
@@ -1725,7 +1592,6 @@ async function updatePost(postId, updates) {
   const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Verify ownership
   const { data: post } = await _sb.from("posts")
     .select("author_id")
     .eq("id", postId)
@@ -1733,14 +1599,12 @@ async function updatePost(postId, updates) {
   if (!post) return { ok: false, error: "Post not found" };
   if (post.author_id !== user.id) return { ok: false, error: "Not your post" };
 
-  // Build update payload
   const payload = {};
   if (updates.title !== undefined) payload.title = updates.title.trim();
   if (updates.category !== undefined) payload.category = updates.category;
   if (updates.image_url !== undefined) payload.image_url = updates.image_url;
   if (updates.content !== undefined) payload.content = (updates.content || "").slice(0, 5000);
 
-  // Mark as edited
   payload.edited_at = new Date().toISOString();
 
   const { error } = await _sb.from("posts")
@@ -1761,7 +1625,6 @@ window.updatePost = updatePost;
    ========================================================= */
 
 async function openEditModal(postId) {
-  // Remove any existing modal
   const existing = document.getElementById("editPostModal");
   if (existing) existing.remove();
 
@@ -1771,7 +1634,6 @@ async function openEditModal(postId) {
     return;
   }
 
-  // Build modal HTML
   const modal = document.createElement("div");
   modal.className = "modal-overlay";
   modal.id = "editPostModal";
@@ -1816,7 +1678,6 @@ async function openEditModal(postId) {
 
   document.body.appendChild(modal);
 
-  // Setup file input
   let newImageFile = null;
   let removeImage = false;
 
@@ -1841,15 +1702,12 @@ async function openEditModal(postId) {
     });
   }
 
-  // Expose state to save function
   window._editModalState = {
     postId: postId,
     newImageFile: newImageFile,
     removeImage: false
   };
 
-  // Update state when file changes
-  const originalOnChange = fileInput ? fileInput.onchange : null;
   window._editModalImageUpdate = function() {
     if (window._editModalState) {
       window._editModalState.newImageFile = newImageFile;
@@ -1895,7 +1753,6 @@ async function saveEdit(postId) {
   saveBtn.textContent = "Saving...";
   errEl.style.display = "none";
 
-  // Handle image
   let newImageUrl = undefined;
   if (state.newImageFile) {
     saveBtn.textContent = "Uploading image...";
@@ -1942,7 +1799,6 @@ window.removeEditImage = removeEditImage;
 async function incrementView(postId) {
   if (!postId) return;
   try {
-    // Cooldown check (60 min per post)
     const cooldownKey = "sidf_viewed_" + postId;
     const lastViewed = localStorage.getItem(cooldownKey);
     if (lastViewed) {
@@ -1950,7 +1806,6 @@ async function incrementView(postId) {
       if (elapsed < 60 * 60 * 1000) return;
     }
 
-    // Call RPC (bypasses RLS safely)
     const { error } = await _sb.rpc("increment_post_views", { post_id: postId });
     if (error) {
       console.warn("View RPC failed:", error);
@@ -1996,7 +1851,6 @@ async function reportContent(contentType, contentId, reason, details) {
   const user = await getUserProfile();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Check if already reported by this user
   const { data: existing } = await _sb.from("reports")
     .select("id")
     .eq("reporter_id", user.id)
@@ -2023,7 +1877,6 @@ async function reportContent(contentType, contentId, reason, details) {
     return { ok: false, error: error.message };
   }
   
-  // === Notify the author (anonymous) ===
   try {
     let authorId = null;
     if (contentType === "post") {
@@ -2080,14 +1933,6 @@ window.getMyReports = getMyReports;
 window.isCurrentUserAdmin = isCurrentUserAdmin;
 
 /* =========================================================
-   MODERATION — Report System
-   ========================================================= */
-
-window.reportContent = reportContent;
-window.getMyReports = getMyReports;
-window.isCurrentUserAdmin = isCurrentUserAdmin;
-
-/* =========================================================
    REPORT BUTTON + MODAL
    ========================================================= */
 
@@ -2101,7 +1946,6 @@ function buildReportButton(contentType, contentId) {
 }
 
 async function openReportModal(contentType, contentId) {
-  // Remove any existing modal
   const existing = document.getElementById("reportModal");
   if (existing) existing.remove();
 
@@ -2171,7 +2015,6 @@ async function submitReport(contentType, contentId) {
     return;
   }
 
-  // Success
   btn.textContent = "Reported ✅";
   setTimeout(function() {
     closeReportModal();
@@ -2220,7 +2063,6 @@ async function resolveReport(reportId, newStatus) {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "Not logged in" };
 
-    // Fetch the report first so we can notify the reporter
     let report = null;
     try {
       const { data } = await _sb.from("reports")
@@ -2228,7 +2070,7 @@ async function resolveReport(reportId, newStatus) {
         .eq("id", reportId)
         .single();
       report = data;
-    } catch (e) { /* ignore — we still resolve */ }
+    } catch (e) { /* ignore */ }
 
     const { error } = await _sb.from("reports")
       .update({
@@ -2243,7 +2085,6 @@ async function resolveReport(reportId, newStatus) {
       return { ok: false, error: error.message };
     }
 
-    // Notify the reporter (if we found them)
     if (report && report.reporter_id) {
       try {
         const previewText = newStatus === "resolved"
@@ -2255,8 +2096,8 @@ async function resolveReport(reportId, newStatus) {
           actorId: user.id,
           actorUsername: "SIDF Moderators",
           type: "report_update",
-            postId: report.content_type === "post" ? report.content_id : null,
-            commentId: report.content_type === "comment" ? report.content_id : null,
+          postId: report.content_type === "post" ? report.content_id : null,
+          commentId: report.content_type === "comment" ? report.content_id : null,
           preview: previewText
         });
       } catch (e) {
@@ -2285,14 +2126,12 @@ window.getReportedContent = getReportedContent;
 
 /* =========================================================
    MODERATION — User Management
-   Warnings, bans, and admin actions
    ========================================================= */
 
 async function warnUser(userId, reason, reportId) {
   const isAdmin = await isCurrentUserAdmin();
   if (!isAdmin) return { ok: false, error: "Not authorized" };
 
-  // Get current warnings
   const { data: profile } = await _sb.from("profiles")
     .select("warnings, username")
     .eq("id", userId)
@@ -2302,7 +2141,6 @@ async function warnUser(userId, reason, reportId) {
   const newWarningCount = (profile.warnings || 0) + 1;
   const shouldBan = newWarningCount >= 3;
 
-  // Update warnings (and ban if reached 3)
   const updatePayload = { warnings: newWarningCount };
   if (shouldBan) {
     updatePayload.banned = true;
@@ -2318,11 +2156,8 @@ async function warnUser(userId, reason, reportId) {
     return { ok: false, error: updateError.message };
   }
 
-  // Notify the warned user
   try {
     const currentUser = await getUserProfile();
-    const notifType = shouldBan ? "warning" : "warning";
-    // Re-fetch to get confirmed count (avoids stale reads)
     let confirmedCount = newWarningCount;
     let confirmedBanned = shouldBan;
     try {
@@ -2345,15 +2180,14 @@ async function warnUser(userId, reason, reportId) {
       actorId: currentUser ? currentUser.id : userId,
       actorUsername: "SIDF Moderators",
       type: "warning",
-            postId: report.content_type === "post" ? report.content_id : null,
-            commentId: report.content_type === "comment" ? report.content_id : null,
+      postId: null,
+      commentId: null,
       preview: previewText
     });
   } catch (e) {
     console.warn("Warning notification failed:", e);
   }
 
-  // Mark report as resolved
   if (reportId) {
     await resolveReport(reportId, "resolved");
   }
@@ -2377,7 +2211,6 @@ async function banUser(userId, reason, reportId) {
     return { ok: false, error: error.message };
   }
 
-  // Notify the banned user
   try {
     const currentUser = await getUserProfile();
     await createNotification({
@@ -2385,8 +2218,8 @@ async function banUser(userId, reason, reportId) {
       actorId: currentUser ? currentUser.id : userId,
       actorUsername: "SIDF Moderators",
       type: "warning",
-            postId: report.content_type === "post" ? report.content_id : null,
-            commentId: report.content_type === "comment" ? report.content_id : null,
+      postId: null,
+      commentId: null,
       preview: "Your account has been banned for violating community guidelines."
     });
   } catch (e) {
@@ -2404,7 +2237,6 @@ async function removeAndWarnUser(contentType, contentId, userId, reason, reportI
   const isAdmin = await isCurrentUserAdmin();
   if (!isAdmin) return { ok: false, error: "Not authorized" };
 
-  // Delete the content
   const table = contentType === "post" ? "posts" : "comments";
   const { error: delError } = await _sb.from(table).delete().eq("id", contentId);
   if (delError) {
@@ -2412,7 +2244,6 @@ async function removeAndWarnUser(contentType, contentId, userId, reason, reportI
     return { ok: false, error: delError.message };
   }
 
-  // Warn the user
   const warnResult = await warnUser(userId, reason, reportId);
   return warnResult;
 }
@@ -2441,11 +2272,9 @@ window.isUserBanned = isUserBanned;
 
 /* =========================================================
    BAN ENFORCEMENT
-   Auto-kick banned users, hide their content
    ========================================================= */
 
 async function checkAndEnforceBan() {
-  // Don't run on the banned page itself (avoid loops)
   if (window.location.pathname.indexOf("banned.html") !== -1) return;
 
   try {
@@ -2458,7 +2287,6 @@ async function checkAndEnforceBan() {
       .single();
 
     if (profile && profile.banned === true) {
-      // Log out and redirect to banned page
       await _sb.auth.signOut();
       localStorage.removeItem("redditsi_user");
       window.location.href = "banned.html";
@@ -2473,7 +2301,6 @@ async function submitBanAppeal(message) {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Not logged in" };
 
-  // Insert a special report that admins will see
   const { error } = await _sb.from("reports").insert({
     reporter_id: user.id,
     reporter_username: "BANNED_" + (user.email || "user"),
@@ -2492,19 +2319,10 @@ window.submitBanAppeal = submitBanAppeal;
 
 /* =========================================================
    CUSTOM CONFIRM MODAL
-   Replaces the browser's ugly confirm() dialog
    ========================================================= */
 
 function showConfirm(opts) {
-  // opts: {
-  //   title: string,
-  //   message: string,
-  //   confirmText: string,
-  //   confirmStyle: "danger" | "primary" (default "danger"),
-  //   onConfirm: function
-  // }
   return new Promise(function(resolve) {
-    // Remove any existing modal
     const existing = document.getElementById("confirmModal");
     if (existing) existing.remove();
 
@@ -2544,12 +2362,10 @@ function showConfirm(opts) {
       close(true);
     });
 
-    // Close on overlay click
     modal.addEventListener("click", function(e) {
       if (e.target === modal) close(false);
     });
 
-    // ESC to cancel
     document.addEventListener("keydown", function escHandler(e) {
       if (e.key === "Escape") {
         document.removeEventListener("keydown", escHandler);
@@ -2563,14 +2379,11 @@ window.showConfirm = showConfirm;
 
 /* =========================================================
    TOAST NOTIFICATIONS
-   Bottom-right popup messages
    ========================================================= */
 
 function showToast(message, type) {
-  // type: "success" | "error" | "info" (default "info")
   type = type || "info";
 
-  // Remove existing toast container if empty
   let container = document.getElementById("toastContainer");
   if (!container) {
     container = document.createElement("div");
@@ -2584,10 +2397,8 @@ function showToast(message, type) {
   toast.innerHTML = escapeHTML(message);
   container.appendChild(toast);
 
-  // Animate in
   setTimeout(function() { toast.classList.add("toast-show"); }, 10);
 
-  // Auto-remove after 4 seconds
   setTimeout(function() {
     toast.classList.remove("toast-show");
     setTimeout(function() { toast.remove(); }, 300);
@@ -2804,7 +2615,6 @@ window.buildNotifSkeletonBlock = buildNotifSkeletonBlock;
 
 /* =========================================================
    BANNED USER FILTER (Option F)
-   60-second cache so we don't hit the DB on every fetch
    ========================================================= */
 
 let _bannedIdsCache = null;
@@ -2812,7 +2622,6 @@ let _bannedIdsCacheTime = 0;
 
 async function getBannedUserIds() {
   const now = Date.now();
-  // Cache valid for 60 seconds
   if (_bannedIdsCache && (now - _bannedIdsCacheTime) < 60000) {
     return _bannedIdsCache;
   }
@@ -2840,7 +2649,6 @@ window.clearBannedIdsCache = clearBannedIdsCache;
 
 /* =========================================================
    MOBILE KEYBOARD DISMISS (Option H)
-   Tapping outside an input blurs it, closing the mobile keyboard
    ========================================================= */
 
 (function setupMobileKeyboardDismiss() {
@@ -2853,15 +2661,57 @@ window.clearBannedIdsCache = clearBannedIdsCache;
   function handleOutsideTap(e) {
     const active = document.activeElement;
     if (!isEditable(active)) return;
-    // If the tap was on another input/textarea, let focus move naturally
     if (isEditable(e.target)) return;
-    // Otherwise blur → keyboard closes
     active.blur();
   }
 
-  // Passive so we don't block anything; only fires on real taps
   document.addEventListener("touchstart", handleOutsideTap, { passive: true });
-
-  // Also handle click (for hybrid devices / stylus)
   document.addEventListener("mousedown", handleOutsideTap, { passive: true });
 })();
+
+/* =========================================================
+   FEED FOLLOW BUTTON
+   ========================================================= */
+
+async function toggleFeedFollow(e, authorId, btn) {
+  e.stopPropagation();
+  e.preventDefault();
+  
+  const user = await getCurrentUser();
+  if (!user) { window.location.href = "login.html"; return; }
+  
+  btn.disabled = true;
+  const isFollowing = btn.classList.contains("following");
+  
+  try {
+    if (isFollowing) {
+      await _sb.from("follows").delete().eq("follower_id", user.id).eq("following_id", authorId);
+      btn.textContent = "+ Follow";
+      btn.classList.remove("following");
+    } else {
+      await _sb.from("follows").insert({ follower_id: user.id, following_id: authorId });
+      btn.textContent = "Following";
+      btn.classList.add("following");
+      
+      // Notify the user being followed
+      try {
+        const myProfile = await getUserProfile();
+        const myUsername = (myProfile && myProfile.username) || (user.email ? user.email.split("@")[0] : "someone");
+        await createNotification({
+          userId: authorId,
+          actorId: user.id,
+          actorUsername: myUsername,
+          type: "follow",
+          postId: null,
+          commentId: null,
+          preview: "started following you."
+        });
+      } catch (err) {
+        console.warn("Follow notification failed:", err);
+      }
+    }
+  } catch (err) { console.warn("Follow toggle failed:", err); }
+  btn.disabled = false;
+}
+
+window.toggleFeedFollow = toggleFeedFollow;
