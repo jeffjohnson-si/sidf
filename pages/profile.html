@@ -106,9 +106,19 @@
       const editBtn = isOwnProfile
         ? '<button class="btn btn-primary" id="editProfileBtn">Edit Profile</button>'
         : '<button class="btn btn-primary" id="followBtn">Follow</button>';
-        : '';
 
       const joinedDate = new Date(currentProfile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" });
+
+      // Fetch follower counts
+      let followerCount = 0;
+      let followingCount = 0;
+      try {
+        const { count: f1 } = await _sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", currentProfile.id);
+        const { count: f2 } = await _sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", currentProfile.id);
+        followerCount = f1 || 0;
+        followingCount = f2 || 0;
+      } catch (e) { /* ignore */ }
+      const statsHTML = '<p class="profile-stats"><strong>' + followerCount + '</strong> followers &middot; <strong>' + followingCount + '</strong> following</p>';
 
       const bannedBanner = currentProfile.banned
         ? '<div class="profile-banned-banner">' +
@@ -126,6 +136,7 @@
           '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "u/" + currentProfile.username) + '</h1>' +
           ((currentProfile.display_name || "").trim() ? '<p class="profile-username">u/' + escapeHTML(currentProfile.username) + '</p>' : '') +
           '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
+          statsHTML +
           bioHTML +
         '</div>' +
         '<div class="profile-actions">' + editBtn + '</div>';
@@ -337,7 +348,6 @@
       const avatarFileInput = document.getElementById("avatarFileInput");
       const removeAvatarBtn = document.getElementById("removeAvatarBtn");
       const avatarLargePreview = document.getElementById("avatarLargePreview");
-      const errEl = document.getElementById("errorMsg");
 
       if (pickAvatarBtn && avatarFileInput) {
         pickAvatarBtn.addEventListener("click", function() { avatarFileInput.click(); });
@@ -430,3 +440,9 @@
           window.location.href = "profile.html?u=" + encodeURIComponent(finalUsername);
         }, 1000);
       });
+    }
+
+    init();
+  </script>
+</body>
+</html>

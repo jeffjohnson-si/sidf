@@ -129,6 +129,15 @@
     async function renderPostsTab() {
       const container = document.getElementById("tabContentPosts");
       if (!allPostMatches.length) {
+        // Only show "no posts" if there are NO users found either
+        if (!allUserMatches || !allUserMatches.length) {
+          container.innerHTML = "<p class='empty-msg'>No posts or users match your search.</p>";
+        } else {
+          container.innerHTML = "";
+        }
+        return;
+      }
+      if (!allPostMatches.length) {
         container.innerHTML = '<p class="empty-msg">No posts match your search.</p>';
         return;
       }

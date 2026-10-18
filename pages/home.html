@@ -320,6 +320,18 @@
 
       let filtered = allPosts.slice();
 
+      // Filter for Following Feed
+      if (currentSort === "following") {
+        if (!currentUserCache) {
+          filtered = []; // Must be logged in
+        } else {
+          const { data: follows } = await _sb.from("follows").select("following_id").eq("follower_id", currentUserCache.id);
+          const followedIds = (follows || []).map(function(f) { return f.following_id; });
+          filtered = filtered.filter(function(p) { return followedIds.includes(p.author_id) || p.author_id === currentUserCache.id; });
+        }
+      }
+
+
       // Filter by category
       if (currentCategory !== "all") {
         filtered = filtered.filter(function(p) { return p.category === currentCategory; });
