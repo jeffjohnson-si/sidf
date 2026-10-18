@@ -93,6 +93,7 @@
 
       await renderProfileHeader();
       await renderProfileContent("posts");
+      await setupFollowButton();
       attachProfileListeners();
     }
 
@@ -104,6 +105,7 @@
 
       const editBtn = isOwnProfile
         ? '<button class="btn btn-primary" id="editProfileBtn">Edit Profile</button>'
+        : '<button class="btn btn-primary" id="followBtn">Follow</button>';
         : '';
 
       const joinedDate = new Date(currentProfile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" });
@@ -200,6 +202,51 @@
           '</p>' +
         '</div>' +
       '</div>';
+    }
+
+    async function setupFollowButton() {
+      const btn = document.getElementById("followBtn");
+      if (!btn || !currentUserFull) return;
+
+      const { data: existing } = await _sb.from("follows")
+        .select("*")
+        .eq("follower_id", currentUserFull.id)
+        .eq("following_id", currentProfile.id)
+        .maybeSingle();
+
+      let isFollowing = !!existing;
+      updateFollowBtn(btn, isFollowing);
+
+      btn.onclick = async function() {
+        btn.disabled = true;
+        btn.textContent = isFollowing ? "Unfollowing..." : "Following...";
+
+        if (isFollowing) {
+          await _sb.from("follows").delete()
+            .eq("follower_id", currentUserFull.id)
+            .eq("following_id", currentProfile.id);
+          isFollowing = false;
+        } else {
+          await _sb.from("follows").insert({
+            follower_id: currentUserFull.id,
+            following_id: currentProfile.id
+          });
+          isFollowing = true;
+        }
+
+        updateFollowBtn(btn, isFollowing);
+        btn.disabled = false;
+      };
+    }
+
+    function updateFollowBtn(btn, isFollowing) {
+      if (isFollowing) {
+        btn.textContent = "Following";
+        btn.className = "btn btn-outline";
+      } else {
+        btn.textContent = "Follow";
+        btn.className = "btn btn-primary";
+      }
     }
 
     function attachProfileListeners() {
@@ -346,94 +393,40 @@
       document.getElementById("saveProfileBtn").addEventListener("click", async function() {
         const usernameInput = document.getElementById("usernameInput");
         const newUsername = usernameInput ? usernameInput.value.trim().toLowerCase() : currentProfile.username;
-        
+        const bio = document.getElementById("bioInput").value.trim();
+        const displayName = document.getElementById("displayNameInput").value.trim();
+        const btn = this;
+
         if (newUsername && newUsername !== currentProfile.username) {
           if (newUsername.length < 3) { showToast("Username must be at least 3 characters.", "error"); return; }
           if (!/^[a-zA-Z0-9_]+$/.test(newUsername)) { showToast("Only letters, numbers, and underscores allowed.", "error"); return; }
           const { data: existing } = await _sb.from("profiles").select("id").eq("username", newUsername).maybeSingle();
           if (existing && existing.id !== currentProfile.id) { showToast("Username is already taken.", "error"); return; }
         }
-        const bio = document.getElementById("bioInput").value.trim();
-        const displayNameInput = document.getElementById("displayNameInput");
-        const displayName = displayNameInput ? displayNameInput.value.trim() : "";
-        const btn = this;
-        btn.disabled = true;
 
-        // Step 1: Upload avatar if selected
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+
         if (newAvatarFile) {
-          btn.textContent = "Uploading picture...";
           const uploadRes = await uploadAvatar(newAvatarFile);
-          if (!uploadRes.ok) {
-            alert("Could not upload picture: " + uploadRes.error);
-            btn.disabled = false;
-            btn.textContent = "Save Changes";
-            return;
-          }
+          if (!uploadRes.ok) { showToast("Upload failed: " + uploadRes.error, "error"); btn.disabled = false; btn.textContent = "Save Changes"; return; }
         } else if (avatarRemoved) {
-          btn.textContent = "Removing picture...";
-          const removeRes = await removeAvatar();
-          if (!removeRes.ok) {
-            alert("Could not remove picture: " + removeRes.error);
-            btn.disabled = false;
-            btn.textContent = "Save Changes";
-            return;
-          }
+          await removeAvatar();
         }
 
-        // Step 2: Save bio + color
-        btn.textContent = "Saving...";
         const result = await updateMyProfile(bio, selectedColor, displayName, newUsername);
-        btn.disabled = false;
-        btn.textContent = "Save Changes";
 
         if (!result.ok) {
-          alert("Could not save: " + result.error);
+          showToast("Save failed: " + result.error, "error");
+          btn.disabled = false;
+          btn.textContent = "Save Changes";
           return;
         }
 
-        location.reload();
+        showToast("Profile saved successfully!", "success");
+        
+        setTimeout(function() {
+          const finalUsername = result.username || newUsername || currentProfile.username;
+          window.location.href = "profile.html?u=" + encodeURIComponent(finalUsername);
+        }, 1000);
       });
-    }
-
-    init();
-  
-    // ===== NAVBAR SEARCH WIRING =====
-    (function setupNavbarSearch() {
-      const searchInput = document.getElementById("searchInput");
-      if (!searchInput) return;
-      // Don't double-wire if already has listener
-      if (searchInput.dataset.searchWired === "1") return;
-      searchInput.dataset.searchWired = "1";
-
-      searchInput.addEventListener("keydown", function(e) {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const q = searchInput.value.trim();
-          if (q) {
-            window.location.href = "search.html?q=" + encodeURIComponent(q);
-          }
-        }
-      });
-    })();
-  
-    // ===== BAN ENFORCEMENT (runs first on every page) =====
-    (async function() {
-      if (typeof checkAndEnforceBan === "function") {
-        await checkAndEnforceBan();
-      }
-    })();
-  
-    // ===== GUEST GATE — redirect guests to landing page =====
-    (async function() {
-      try {
-        const user = await getCurrentUser();
-        if (!user) {
-          // Guest — send to landing
-          window.location.href = "../index.html";
-        }
-      } catch (e) { /* ignore */ }
-    })();
-  </script>
-
-</body>
-</html>

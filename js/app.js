@@ -716,7 +716,7 @@ async function getUserProfileByName(username) {
   const { data, error } = await _sb
     .from("profiles")
     .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
-    .eq("username", username)
+    .ilike("username", username) // Case-insensitive lookup
     .maybeSingle();
   if (error) { console.error(error); return null; }
   return data;
@@ -774,7 +774,7 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
     console.error("Update profile failed:", error);
     return { ok: false, error: error.message };
   }
-  return { ok: true };
+  return { ok: true, username: payload.username || newUsername || null };
 }
 
 /* Get the current user's full profile (with bio, color) */
@@ -1110,7 +1110,7 @@ function extractMentions(text) {
 async function notifyUserByUsername(username, opts) {
   if (!username) return null;
   const { data: target } = await _sb.from("profiles")
-    .select("id, username").eq("username", username).maybeSingle();
+    .ilike("username", username) // Case-insensitive lookup
   if (!target) return null;
   return createNotification({
     userId: target.id,
