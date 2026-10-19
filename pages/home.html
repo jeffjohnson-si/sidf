@@ -23,14 +23,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Home — SIDF</title>
   <meta name="description" content="Solomon Islands Discussion Forum — where all topics are discussed, debated, and voted.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="icon" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
 
   <nav class="navbar">
     <div class="nav-left">
-      <a href="home.html" class="sidf-logo" id="logoLink"><img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;"><span>SIDF</span></a>
+      <a href="home.html" class="sidf-logo" id="logoLink">
+        <img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;">
+        <span>SIDF</span>
+      </a>
     </div>
     <div class="nav-right">
       <input type="text" placeholder="Search posts, authors, categories..." class="search-bar" id="searchInput">
@@ -41,7 +44,7 @@
   <main class="home-container">
 
     <!-- WELCOME CARD -->
-    <div class="welcome-card" id="welcomeCard">
+    <div class="welcome-card" id="welcomeCard" style="position: relative;">
       <button class="welcome-close" id="closeWelcomeBtn" title="Dismiss" style="position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.2); border: none; color: #fff; font-size: 18px; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;">&times;</button>
       <h1>Welcome to SIDF</h1>
       <p id="welcomeMsg">Log in or Sign Up to post, vote, and comment. Please be respectful — we're all here to share ideas for our communities.</p>
@@ -106,22 +109,21 @@
 
     async function init() {
       if (typeof showPostSkeletons === "function") {
-        showPostSkeletons("homePosts", 3);
+        showPostSkeletons("homePosts", 5);
       }
       
       try {
-        currentUserCache = await getUserProfile();
-        await renderNavbarAuth();
-        if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
-        await loadAvatarUrlCache();
-        
-        // Parallel fetch for speed
-        const [posts, votes, commentsData] = await Promise.all([
+        // Fetch everything ONCE in parallel
+        const [profile, posts, votes, commentsData, avatarData] = await Promise.all([
+          getUserProfile(),
           getPosts(),
           getMyVotes(),
-          _sb.from("comments").select("post_id")
+          _sb.from("comments").select("post_id"),
+          _sb.from("profiles").select("username, avatar_url, display_name")
         ]);
 
+        currentUserCache = profile;
+        window.currentUserCache = profile;
         allPosts = posts || [];
         allVotes = votes || {};
         
@@ -131,8 +133,18 @@
           });
         }
 
+        if (avatarData.data) {
+           const cache = {};
+           avatarData.data.forEach(p => { if(p.avatar_url) cache[p.username] = p.avatar_url; });
+           if (typeof _avatarUrlCache !== 'undefined') _avatarUrlCache = cache;
+        }
+
+        await renderNavbarAuth();
+        if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+        
         updateStatsBar();
         updateWelcomeCard();
+        
         await renderFeed();
       } catch (e) {
         console.error("Init failed:", e);
@@ -147,7 +159,7 @@
       
       if (postsEl) postsEl.textContent = allPosts.length;
       if (commentsEl) commentsEl.textContent = Object.values(allComments).reduce((a, b) => a + b, 0);
-      if (usersEl) usersEl.textContent = "2"; // Placeholder
+      if (usersEl) usersEl.textContent = "2";
     }
 
     function updateWelcomeCard() {
@@ -168,23 +180,24 @@
 
       let filtered = allPosts.slice();
 
-      // Filter by category
       if (currentCategory !== "all") {
         filtered = filtered.filter(function(p) { return p.category === currentCategory; });
       }
 
-      // Filter for Following Feed
+      let followedIds = new Set();
+      if (currentUserCache) {
+        const { data: follows } = await _sb.from("follows").select("following_id").eq("follower_id", currentUserCache.id);
+        (follows || []).forEach(f => followedIds.add(f.following_id));
+      }
+
       if (currentSort === "following") {
         if (!currentUserCache) {
-          filtered = []; // Must be logged in
+          filtered = []; 
         } else {
-          const { data: follows } = await _sb.from("follows").select("following_id").eq("follower_id", currentUserCache.id);
-          const followedIds = (follows || []).map(function(f) { return f.following_id; });
-          filtered = filtered.filter(function(p) { return followedIds.includes(p.author_id) || p.author_id === currentUserCache.id; });
+          filtered = filtered.filter(function(p) { return followedIds.has(p.author_id) || p.author_id === currentUserCache.id; });
         }
       }
 
-      // Sort
       if (currentSort === "agreed") {
         filtered = filtered.filter(function(p) { return (p.votes || 0) > 0; });
         filtered.sort(function(a, b) { return (b.votes || 0) - (a.votes || 0); });
@@ -203,75 +216,11 @@
         return;
       }
 
-      // Build card HTML
       const cards = await Promise.all(filtered.map(async function(p) {
-        return await renderPostCard(p, allComments[p.id] || 0, allVotes[p.id]);
+        return await renderPostCard(p, allComments[p.id] || 0, allVotes[p.id], followedIds);
       }));
 
       container.innerHTML = cards.join("");
-      
-      // Inject follow buttons cleanly
-      await injectFollowButtons();
-    }
-
-    // Bulletproof injection - runs after cards are in DOM
-    async function injectFollowButtons() {
-      if (!currentUserCache) return;
-      
-      const links = document.querySelectorAll('.post-author-chip');
-      for (const link of links) {
-        if (link.querySelector('.feed-follow-btn')) continue; // Skip if already exists
-        
-        const href = link.getAttribute('href');
-        if (!href) continue;
-        const username = new URLSearchParams(href.split('?')[1]).get('u');
-        if (!username) continue;
-        
-        const author = allPosts.find(p => p.author_username === username);
-        if (!author || author.author_id === currentUserCache.id) continue;
-
-        const { data: isFollowing } = await _sb.from("follows")
-          .select("id").eq("follower_id", currentUserCache.id).eq("following_id", author.author_id).maybeSingle();
-
-        const btn = document.createElement("button");
-        btn.className = "feed-follow-btn" + (isFollowing ? " following" : "");
-        btn.textContent = isFollowing ? "Following" : "+ Follow";
-        
-        btn.onclick = async function(e) {
-          e.stopPropagation();
-          e.preventDefault();
-          btn.disabled = true;
-          const following = btn.classList.contains("following");
-          
-          if (following) {
-            await _sb.from("follows").delete().eq("follower_id", currentUserCache.id).eq("following_id", author.author_id);
-            btn.textContent = "+ Follow";
-            btn.classList.remove("following");
-          } else {
-            await _sb.from("follows").insert({ follower_id: currentUserCache.id, following_id: author.author_id });
-
-            // --- Notify the user being followed ---
-            try {
-              await createNotification({
-                userId: author.author_id,
-                actorId: currentUserCache.id,
-                actorUsername: currentUserCache.username,
-                type: "follow",
-                postId: null,
-                commentId: null,
-                preview: "started following you."
-              });
-            } catch (e) {
-              console.warn("Follow notification failed:", e);
-            }
-            btn.textContent = "Following";
-            btn.classList.add("following");
-          }
-          btn.disabled = false;
-        };
-
-        link.appendChild(btn);
-      }
     }
 
     // Wire Tabs

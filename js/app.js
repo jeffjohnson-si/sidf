@@ -314,7 +314,7 @@ function timeAgo(ts) {
   return Math.floor(s / 86400) + "d ago";
 }
 
-async function renderPostCard(post, commentCount, myVote) {
+async function renderPostCard(post, commentCount, myVote, followedIds) {
   const cat = CATEGORIES[post.category] || { title: post.category };
   const count = (commentCount !== undefined) ? commentCount : 0;
   const score = (post.live_score !== undefined && post.live_score !== null) ? post.live_score : (post.votes || 0);
@@ -329,11 +329,8 @@ async function renderPostCard(post, commentCount, myVote) {
   if (myVote === "agree") { voteBtnLabel = "Agreed"; voteBtnClass += " voted-agree"; }
   else if (myVote === "disagree") { voteBtnLabel = "Disagreed"; voteBtnClass += " voted-disagree"; }
 
-  let isAuthor = false;
-  try {
-    const user = await getCurrentUser();
-    isAuthor = user && post.author_id === user.id;
-  } catch (e) { /* not logged in */ }
+  // Removed the await getCurrentUser() here to fix the massive N+1 slow down
+  const isAuthor = currentUserCache && post.author_id === currentUserCache.id;
 
   const deleteBtn = isAuthor
     ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
@@ -344,18 +341,13 @@ async function renderPostCard(post, commentCount, myVote) {
 
   const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
 
+  // --- FAST FOLLOW CHECK ---
   let followBtnHTML = "";
-  try {
-    const _u = await getCurrentUser();
-    if (_u && _u.id !== post.author_id) {
-      const { data: _f } = await _sb.from("follows").select("id").eq("follower_id", _u.id).eq("following_id", post.author_id).maybeSingle();
-      if (_f) {
-        followBtnHTML = '<button class="feed-follow-btn following" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">Following</button>';
-      } else {
-        followBtnHTML = '<button class="feed-follow-btn" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">+ Follow</button>';
-      }
-    }
-  } catch(e) {}
+  if (followedIds && followedIds.has(post.author_id)) {
+    followBtnHTML = '<button class="feed-follow-btn following" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">Following</button>';
+  } else if (followedIds && post.author_id !== currentUserCache?.id) {
+    followBtnHTML = '<button class="feed-follow-btn" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">+ Follow</button>';
+  }
 
   return '<div class="post-card" data-post-id="' + post.id + '">' +
     '<div class="post-vote-col">' +
@@ -2758,3 +2750,5 @@ function toggleReadMore(e, btn) {
   }
 }
 window.toggleReadMore = toggleReadMore;
+
+window.currentUserCache = null;
