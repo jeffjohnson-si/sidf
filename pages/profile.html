@@ -118,7 +118,10 @@
         followerCount = f1 || 0;
         followingCount = f2 || 0;
       } catch (e) { /* ignore */ }
-      const statsHTML = '<p class="profile-stats"><strong>' + followerCount + '</strong> followers &middot; <strong>' + followingCount + '</strong> following</p>';
+      const statsHTML = '<p class="profile-stats">' +
+        '<strong class="stat-link" onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')">' + followerCount + '</strong> followers &middot; ' +
+        '<strong class="stat-link" onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')">' + followingCount + '</strong> following' +
+      '</p>';
 
       const bannedBanner = currentProfile.banned
         ? '<div class="profile-banned-banner">' +
@@ -441,6 +444,55 @@
         }, 1000);
       });
     }
+
+
+    async function showFollowList(userId, type, username) {
+      const existing = document.getElementById("followListModal");
+      if (existing) existing.remove();
+
+      const modal = document.createElement("div");
+      modal.className = "modal-overlay";
+      modal.id = "followListModal";
+      modal.innerHTML = '<div class="modal-content" style="max-width: 400px;"><div class="modal-header"><h3>' + (type === 'followers' ? 'Followers' : 'Following') + '</h3><button class="modal-close" onclick="document.getElementById(\'followListModal\').remove()">×</button></div><div class="modal-body" id="followListBody" style="max-height: 400px; overflow-y: auto;"><p class="empty-msg">Loading...</p></div></div>';
+      document.body.appendChild(modal);
+
+      const body = document.getElementById("followListBody");
+      
+      try {
+        let query = _sb.from("follows").select("follower_id, following_id");
+        if (type === "followers") {
+          query = query.eq("following_id", userId);
+        } else {
+          query = query.eq("follower_id", userId);
+        }
+        
+        const { data: follows, error } = await query;
+        if (error || !follows.length) {
+          body.innerHTML = '<p class="empty-msg">No ' + type + ' yet.</p>';
+          return;
+        }
+
+        const ids = follows.map(f => type === "followers" ? f.follower_id : f.following_id);
+        const { data: profiles } = await _sb.from("profiles").select("username, display_name, avatar_color, avatar_url").in("id", ids);
+
+        if (!profiles || !profiles.length) {
+          body.innerHTML = '<p class="empty-msg">Could not load users.</p>';
+          return;
+        }
+
+        body.innerHTML = profiles.map(p => {
+          const avatar = renderAvatar(p.username, "sm", p.avatar_color, p.avatar_url);
+          return '<a href="profile.html?u=' + encodeURIComponent(p.username) + '" class="follow-list-item" style="display: flex; align-items: center; gap: 12px; padding: 10px; border-bottom: 1px solid #eee; text-decoration: none; color: inherit;">' +
+            avatar + '<div><strong>' + escapeHTML(p.display_name || p.username) + '</strong><br><span style="font-size: 12px; color: #666;">u/' + escapeHTML(p.username) + '</span></div>' +
+          '</a>';
+        }).join("");
+
+      } catch (e) {
+        body.innerHTML = '<p class="empty-msg">Error loading list.</p>';
+      }
+    }
+    window.showFollowList = showFollowList;
+
 
     init();
   </script>

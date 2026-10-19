@@ -117,7 +117,7 @@
         
         // Parallel fetch for speed
         const [posts, votes, commentsData] = await Promise.all([
-          getPostsCached(),
+          getPosts(),
           getMyVotes(),
           _sb.from("comments").select("post_id")
         ]);

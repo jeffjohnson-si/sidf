@@ -3492,3 +3492,48 @@ ol.md-list { list-style: decimal; }
 .feed-follow-btn:hover { background: #0057B8; color: #fff; }
 .feed-follow-btn.following { border-color: #ccc; color: #666; }
 .feed-follow-btn.following:hover { border-color: #E74C3C; color: #E74C3C; }
+
+/* =========================================================
+   VOTE POPUP FIX
+   ========================================================= */
+.vote-popup {
+  position: absolute;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 6px;
+  display: flex;
+  gap: 4px;
+  z-index: 1000;
+}
+
+.vote-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.15s ease;
+}
+
+.vote-option:hover {
+  background: #f4f6f8;
+}
+
+.agree-option {
+  color: #00A651;
+}
+
+.disagree-option {
+  color: #E74C3C;
+}
+
+.vote-option.selected {
+  background: #e8f0fa;
+}
