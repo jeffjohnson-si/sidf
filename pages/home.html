@@ -108,12 +108,29 @@
     let currentUserCache = null;
 
     async function init() {
-      if (typeof showPostSkeletons === "function") {
-        showPostSkeletons("homePosts", 5);
+      // 1. INSTANT LOAD from cache
+      const cachedFeed = localStorage.getItem("sidf_feed_cache");
+      if (cachedFeed) {
+        try {
+          const parsed = JSON.parse(cachedFeed);
+          allPosts = parsed.posts || [];
+          allVotes = parsed.votes || {};
+          allComments = parsed.comments || {};
+          currentUserCache = parsed.user || null;
+          window.currentUserCache = currentUserCache;
+          
+          updateStatsBar();
+          updateWelcomeCard();
+          await renderFeed(); // Render instantly
+        } catch(e) {}
+      } else {
+        if (typeof showPostSkeletons === "function") {
+          showPostSkeletons("homePosts", 5);
+        }
       }
       
+      // 2. FETCH FRESH DATA in background
       try {
-        // Fetch everything ONCE in parallel
         const [profile, posts, votes, commentsData, avatarData] = await Promise.all([
           getUserProfile(),
           getPosts(),
@@ -139,16 +156,27 @@
            if (typeof _avatarUrlCache !== 'undefined') _avatarUrlCache = cache;
         }
 
+        // Save to cache for next time
+        localStorage.setItem("sidf_feed_cache", JSON.stringify({
+          posts: allPosts,
+          votes: allVotes,
+          comments: allComments,
+          user: currentUserCache,
+          timestamp: Date.now()
+        }));
+
         await renderNavbarAuth();
         if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
         
         updateStatsBar();
         updateWelcomeCard();
         
-        await renderFeed();
+        await renderFeed(); // Re-render with fresh data
       } catch (e) {
         console.error("Init failed:", e);
-        document.getElementById("homePosts").innerHTML = '<p class="empty-msg">Failed to load posts.</p>';
+        if (document.getElementById("homePosts").innerHTML.includes("Loading")) {
+           document.getElementById("homePosts").innerHTML = '<p class="empty-msg">Failed to load posts.</p>';
+        }
       }
     }
 

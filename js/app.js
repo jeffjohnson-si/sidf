@@ -25,10 +25,13 @@ function categoryBadge(catKey) {
 }
 
 /* ---------- AUTH ---------- */
-async function getCurrentUser() {
-  const { data } = await _sb.auth.getUser();
-  return data ? data.user : null;
-}
+let _cachedUser = null;
+  async function getCurrentUser() {
+    if (_cachedUser !== null) return _cachedUser;
+    const { data } = await _sb.auth.getUser();
+    _cachedUser = data ? data.user : null;
+    return _cachedUser;
+  }
 
 async function getUserProfile() {
   const user = await getCurrentUser();
@@ -329,8 +332,8 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
   if (myVote === "agree") { voteBtnLabel = "Agreed"; voteBtnClass += " voted-agree"; }
   else if (myVote === "disagree") { voteBtnLabel = "Disagreed"; voteBtnClass += " voted-disagree"; }
 
-  // Removed the await getCurrentUser() here to fix the massive N+1 slow down
-  const isAuthor = currentUserCache && post.author_id === currentUserCache.id;
+  // FAST CHECK - No database calls here!
+  const isAuthor = window.currentUserCache && post.author_id === window.currentUserCache.id;
 
   const deleteBtn = isAuthor
     ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
@@ -341,11 +344,10 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
 
   const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
 
-  // --- FAST FOLLOW CHECK ---
   let followBtnHTML = "";
   if (followedIds && followedIds.has(post.author_id)) {
     followBtnHTML = '<button class="feed-follow-btn following" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">Following</button>';
-  } else if (followedIds && post.author_id !== currentUserCache?.id) {
+  } else if (followedIds && window.currentUserCache && post.author_id !== window.currentUserCache.id) {
     followBtnHTML = '<button class="feed-follow-btn" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">+ Follow</button>';
   }
 
@@ -388,7 +390,6 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
     '</div>' +
   '</div>';
 }
-
 async function renderPostList(posts, containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
