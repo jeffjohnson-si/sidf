@@ -118,9 +118,9 @@
         followerCount = f1 || 0;
         followingCount = f2 || 0;
       } catch (e) { /* ignore */ }
-      const statsHTML = '<p class="profile-stats">' +
-        '<strong class="stat-link" onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')">' + followerCount + '</strong> followers &middot; ' +
-        '<strong class="stat-link" onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')">' + followingCount + '</strong> following' +
+             const statsHTML = '<p class="profile-stats">' +
+        '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')">' + followerCount + ' followers</span> &middot; ' +
+        '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')">' + followingCount + ' following</span>' +
       '</p>';
 
       const bannedBanner = currentProfile.banned
