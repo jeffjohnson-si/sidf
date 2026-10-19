@@ -3537,3 +3537,96 @@ ol.md-list { list-style: decimal; }
 .vote-option.selected {
   background: #e8f0fa;
 }
+
+/* =========================================================
+   EDIT POST MODAL STYLING
+   ========================================================= */
+
+#editPostModal .modal-body label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  margin-top: 16px;
+  margin-bottom: 6px;
+}
+
+#editPostModal .modal-body input[type="text"],
+#editPostModal .modal-body select,
+#editPostModal .modal-body textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #1a1a1a;
+  background: #fff;
+  transition: border-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+#editPostModal .modal-body input[type="text"]:focus,
+#editPostModal .modal-body select:focus,
+#editPostModal .modal-body textarea:focus {
+  outline: none;
+  border-color: #0057B8;
+}
+
+#editPostModal .modal-body textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+
+#editPostModal .edit-modal-image-wrap {
+  margin-top: 8px;
+  text-align: center;
+  background: #f4f6f8;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+#editPostModal .edit-modal-image-preview {
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 8px;
+}
+
+#editPostModal .edit-modal-no-image {
+  color: #888;
+  font-size: 13px;
+  margin: 0;
+}
+
+#editPostModal .edit-modal-image-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+}
+
+/* =========================================================
+   READ MORE BUTTON
+   ========================================================= */
+.read-more-btn {
+  background: none;
+  border: none;
+  color: #0057B8;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-top: 4px;
+  display: inline-block;
+  transition: color 0.15s ease;
+}
+.read-more-btn:hover {
+  color: #003d75;
+  text-decoration: underline;
+}
+.post-content-full {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #1a1a1a;
+  white-space: pre-wrap;
+  margin-top: 4px;
+}

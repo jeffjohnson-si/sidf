@@ -375,7 +375,15 @@ async function renderPostCard(post, commentCount, myVote) {
         '</div>' +
       '</div>' +
       '<h4>' + escapeHTML(post.title) + '</h4>' +
-      (post.content ? '<p class="post-content-preview">' + escapeHTML(post.content.slice(0, 150)) + (post.content.length > 150 ? '…' : '') + '</p>' : '') +
+      (post.content ? 
+        '<div class="post-content-wrap">' +
+          '<p class="post-content-preview">' + escapeHTML(post.content.slice(0, 150)) + (post.content.length > 150 ? '…' : '') + '</p>' +
+          (post.content.length > 150 ? 
+            '<div class="post-content-full" style="display:none;">' + escapeHTML(post.content) + '</div>' +
+            '<button class="read-more-btn" onclick="toggleReadMore(event, this)">Read more</button>' 
+          : '') +
+        '</div>' 
+      : '') +
       (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
       '<p class="post-meta">' +
         '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
@@ -1659,6 +1667,8 @@ async function openEditModal(postId) {
       '<div class="modal-body">' +
         '<label for="editTitleInput">Title</label>' +
         '<input type="text" id="editTitleInput" maxlength="140" value="' + escapeHTML(post.title || "") + '">' +
+        '<label for="editContentInput">Content</label>' +
+        '<textarea id="editContentInput" rows="4" maxlength="5000" placeholder="Write your post content here...">' + escapeHTML(post.content || "") + '</textarea>' +
         '<label for="editCatSelect">Category</label>' +
         '<select id="editCatSelect">' + categoryOptions + '</select>' +
         '<label>Image</label>' +
@@ -1693,6 +1703,13 @@ async function openEditModal(postId) {
       }
       newImageFile = file;
       removeImage = false;
+      
+      // Save the file to the global state so it actually uploads on save
+      if (window._editModalState) {
+        window._editModalState.newImageFile = file;
+        window._editModalState.removeImage = false;
+      }
+
       const reader = new FileReader();
       reader.onload = function(ev) {
         const wrap = modal.querySelector(".edit-modal-image-wrap");
@@ -1734,6 +1751,7 @@ function closeEditModal() {
 async function saveEdit(postId) {
   const state = window._editModalState || {};
   const titleInput = document.getElementById("editTitleInput");
+  const contentInput = document.getElementById("editContentInput");
   const catSelect = document.getElementById("editCatSelect");
   const errEl = document.getElementById("editError");
   const saveBtn = document.getElementById("editSaveBtn");
@@ -1741,6 +1759,7 @@ async function saveEdit(postId) {
   if (!titleInput || !catSelect) return;
 
   const title = titleInput.value.trim();
+  const content = contentInput ? contentInput.value.trim() : "";
   const category = catSelect.value;
 
   if (!title || title.length < 4) {
@@ -1769,7 +1788,7 @@ async function saveEdit(postId) {
     newImageUrl = "";
   }
 
-  const updates = { title: title, category: category };
+  const updates = { title: title, category: category, content: content };
   if (newImageUrl !== undefined) updates.image_url = newImageUrl;
 
   saveBtn.textContent = "Saving...";
@@ -1787,7 +1806,7 @@ async function saveEdit(postId) {
   window.location.reload();
 }
 
-window.openEditModal = openEditModal;
+
 window.closeEditModal = closeEditModal;
 window.saveEdit = saveEdit;
 window.removeEditImage = removeEditImage;
@@ -2715,3 +2734,27 @@ async function toggleFeedFollow(e, authorId, btn) {
 }
 
 window.toggleFeedFollow = toggleFeedFollow;
+
+/* =========================================================
+   READ MORE TOGGLE
+   ========================================================= */
+function toggleReadMore(e, btn) {
+  e.stopPropagation();
+  e.preventDefault();
+  const wrap = btn.closest('.post-content-wrap');
+  if (!wrap) return;
+  
+  const preview = wrap.querySelector('.post-content-preview');
+  const full = wrap.querySelector('.post-content-full');
+  
+  if (preview.style.display === 'none') {
+    preview.style.display = 'block';
+    full.style.display = 'none';
+    btn.textContent = 'Read more';
+  } else {
+    preview.style.display = 'none';
+    full.style.display = 'block';
+    btn.textContent = 'Show less';
+  }
+}
+window.toggleReadMore = toggleReadMore;
