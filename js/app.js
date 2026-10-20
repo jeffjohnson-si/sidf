@@ -77,15 +77,15 @@ async function getPosts(category) {
   if (error) { console.error(error); return []; }
   if (!posts || !posts.length) return [];
 
-  // Filter out posts by banned users (Option F)
+  // Filter out posts by banned users
   const _bannedIds = await getBannedUserIds();
   const _filteredPosts = posts.filter(function(p) { return !_bannedIds.has(p.author_id); });
   if (!_filteredPosts.length) return [];
+  
   posts.length = 0;
   _filteredPosts.forEach(function(p) { posts.push(p); });
 
-
-  // Compute live scores from votes table
+  // 1. Compute live scores from votes table
   const postIds = posts.map(function(p) { return p.id; });
   const { data: votesData } = await _sb
     .from("votes")
@@ -103,17 +103,22 @@ async function getPosts(category) {
     p.live_score = p.votes;
   });
 
-  // Fetch author display names in one query
+  // 2. Fetch latest author profiles to update usernames
   try {
-    const { data: profiles } = await _sb
-      .from("profiles")
-      .select("username, display_name");
-    const displayMap = {};
-    (profiles || []).forEach(function(p) {
-      if (p.display_name) displayMap[p.username] = p.display_name;
-    });
+    const authorIds = [...new Set(posts.map(p => p.author_id))];
+    const { data: profiles } = await _sb.from("profiles")
+      .select("id, username, display_name")
+      .in("id", authorIds);
+      
+    const profileMap = {};
+    (profiles || []).forEach(p => { profileMap[p.id] = p; });
+    
     posts.forEach(function(p) {
-      p.author_display_name = displayMap[p.author_username] || "";
+      const freshProfile = profileMap[p.author_id];
+      if (freshProfile) {
+        p.author_username = freshProfile.username;
+        p.author_display_name = freshProfile.display_name;
+      }
     });
   } catch (e) { /* non-critical */ }
 
@@ -664,13 +669,41 @@ function renderAvatar(username, size, customColor, imageUrl) {
 }
 
 async function getUserProfileByName(username) {
+  // 1. Try to find by current username
   const { data, error } = await _sb
     .from("profiles")
     .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
     .ilike("username", username)
     .maybeSingle();
-  if (error) { console.error(error); return null; }
-  return data;
+    
+  if (!error && data) return data;
+
+  // 2. If not found, check the username history
+  try {
+    const { data: history } = await _sb
+      .from("username_history")
+      .select("user_id")
+      .ilike("old_username", username)
+      .order("changed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+      
+    if (history && history.user_id) {
+      const { data: newProfile } = await _sb
+        .from("profiles")
+        .select("id, username, bio, avatar_color, avatar_url, display_name, created_at")
+        .eq("id", history.user_id)
+        .single();
+        
+      if (newProfile) {
+        // Redirect the URL so the browser shows the new name
+        window.location.replace("profile.html?u=" + encodeURIComponent(newProfile.username));
+        return newProfile;
+      }
+    }
+  } catch (e) { console.warn("Username history check failed:", e); }
+
+  return null;
 }
 
 async function getUserPosts(userId) {
@@ -707,18 +740,36 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
     display_name: displayName
   };
 
+    // Only add username if it is provided and valid
   if (newUsername && newUsername.trim().length >= 3) {
     payload.username = newUsername.trim().toLowerCase();
+    
+    // Save the old username to history before changing
+    const { data: oldProfile } = await _sb.from("profiles").select("username").eq("id", user.id).single();
+    if (oldProfile && oldProfile.username !== payload.username) {
+      try {
+        await _sb.from("username_history").insert({
+          user_id: user.id,
+          old_username: oldProfile.username
+        });
+      } catch (e) { console.warn("Failed to save username history:", e); }
+    }
   }
 
   const { error } = await _sb.from("profiles")
     .update(payload)
     .eq("id", user.id);
 
-  if (error) {
+    if (error) {
     console.error("Update profile failed:", error);
     return { ok: false, error: error.message };
   }
+
+  // Check for mentions in the new bio
+  if (bio) {
+    await processMentionsInText(bio, user.id, payload.username || newUsername || user.id, "bio");
+  }
+
   return { ok: true, username: payload.username || newUsername || null };
 }
 
@@ -805,8 +856,28 @@ async function getAllCommentsFlat(postId) {
   if (error) { console.error(error); return []; }
   const comments = data || [];
 
-  // Fetch votes for these comments to get counts
   if (comments.length) {
+    // 1. Get unique author IDs from the comments
+    const authorIds = [...new Set(comments.map(c => c.author_id))];
+    
+    // 2. Fetch their current profiles from the database
+    const { data: profiles } = await _sb.from("profiles")
+      .select("id, username, display_name, avatar_url, avatar_color")
+      .in("id", authorIds);
+      
+    const profileMap = {};
+    (profiles || []).forEach(p => { profileMap[p.id] = p; });
+
+    // 3. Overwrite the old username/display_name with the fresh one
+    comments.forEach(c => {
+      const freshProfile = profileMap[c.author_id];
+      if (freshProfile) {
+        c.author_username = freshProfile.username;
+        c.author_display_name = freshProfile.display_name;
+      }
+    });
+
+    // 4. Fetch votes for these comments to get counts
     const commentIds = comments.map(c => c.id);
     const { data: votes } = await _sb.from("comment_votes")
       .select("comment_id, vote_type")
@@ -882,6 +953,8 @@ function parseMarkdown(text) {
   if (!text) return "";
   let html = escapeHTML(text);
 
+  // Render @mentions. We keep the old text, but if we had a way to look up the new username, we'd do it here.
+  // For now, we just make it a link to search for the profile.
   html = html.replace(/@([A-Za-z0-9_]{3,30})/g, function(match, username) {
     return '<a href="profile.html?u=' + encodeURIComponent(username) + '" class="mention">@' + username + '</a>';
   });
@@ -2872,3 +2945,113 @@ async function castCommentVote(commentId, voteType, authorId, authorUsername, bt
   }
 }
 window.castCommentVote = castCommentVote;
+
+/* =========================================================
+   GLOBAL MENTION AUTOCOMPLETE
+   ========================================================= */
+
+let _globalMentionsList = [];
+
+async function loadGlobalMentions() {
+  if (_globalMentionsList.length) return _globalMentionsList;
+  try {
+    const { data } = await _sb.from("profiles").select("username, avatar_url, avatar_color");
+    _globalMentionsList = data || [];
+  } catch (e) { _globalMentionsList = []; }
+  return _globalMentionsList;
+}
+
+function attachGlobalMention(textareaId, suggestionsId, containerId) {
+  const textarea = document.getElementById(textareaId);
+  const suggestions = document.getElementById(suggestionsId);
+  if (!textarea || !suggestions) return;
+
+  // Prevent blur when clicking suggestions
+  suggestions.addEventListener("mousedown", function(e) { e.preventDefault(); });
+
+  textarea.addEventListener("input", async function() {
+    const val = textarea.value;
+    const cursorPos = textarea.selectionStart;
+    const textBeforeCursor = val.substring(0, cursorPos);
+    
+    // Check if we are typing an @mention
+    const match = textBeforeCursor.match(/@([A-Za-z0-9_]*)$/);
+    if (!match) {
+      suggestions.style.display = "none";
+      return;
+    }
+    
+    const query = match[1].toLowerCase();
+    const allUsers = await loadGlobalMentions();
+    
+    const matches = allUsers.filter(function(u) {
+      return u.username.toLowerCase().startsWith(query) && u.username.toLowerCase() !== query;
+    }).slice(0, 5);
+    
+    if (!matches.length) {
+      suggestions.style.display = "none";
+      return;
+    }
+    
+    suggestions.innerHTML = matches.map(function(u) {
+      const avatar = renderAvatar(u.username, "sm", u.avatar_color, u.avatar_url);
+      // We use a generic insert function that handles the replacement
+            return '<button type="button" class="mention-item" onclick="insertGlobalMention(\'' + textareaId + '\', \'' + suggestionsId + '\', \'' + u.username + '\')">' + avatar + '<span>@' + u.username + '</span></button>';
+    }).join("");
+    suggestions.style.display = "block";
+  });
+
+  // Hide on click outside
+  document.addEventListener("click", function(e) {
+    if (!suggestions.contains(e.target) && e.target !== textarea) {
+      suggestions.style.display = "none";
+    }
+  });
+}
+
+function insertGlobalMention(textareaId, suggestionsId, username) {
+  const textarea = document.getElementById(textareaId);
+  const val = textarea.value;
+  const cursorPos = textarea.selectionStart;
+  const textBeforeCursor = val.substring(0, cursorPos);
+  const lastAt = textBeforeCursor.lastIndexOf("@");
+  
+  if (lastAt !== -1) {
+    const before = val.substring(0, lastAt);
+    const after = val.substring(cursorPos);
+    textarea.value = before + "@" + username + " " + after;
+    const newCursorPos = lastAt + username.length + 2; 
+    textarea.focus();
+    textarea.setSelectionRange(newCursorPos, newCursorPos);
+  }
+  document.getElementById(suggestionsId).style.display = "none";
+}
+
+window.attachGlobalMention = attachGlobalMention;
+window.insertGlobalMention = insertGlobalMention;
+
+/* =========================================================
+   SEND MENTION NOTIFICATIONS FROM ANYWHERE
+   ========================================================= */
+
+async function processMentionsInText(text, actorId, actorUsername, contextType) {
+  if (!text) return;
+  const mentions = extractMentions(text);
+  
+  for (const u of mentions) {
+    if (u.toLowerCase() === actorUsername.toLowerCase()) continue;
+    
+    try {
+      await notifyUserByUsername(u, {
+        actorId: actorId,
+        actorUsername: actorUsername,
+        type: "mention",
+        postId: null,
+        commentId: null,
+        preview: "mentioned you in their " + contextType + "."
+      });
+    } catch (e) { console.warn("Mention notification failed for " + u, e); }
+  }
+}
+
+window.processMentionsInText = processMentionsInText;

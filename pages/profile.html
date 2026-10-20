@@ -312,9 +312,12 @@
         '<label>Display Name (optional, max 40 chars)</label>' +
         '<input type="text" id="displayNameInput" maxlength="40" placeholder="e.g. Jefferson Johnson" value="' + escapeHTML(currentProfile.display_name || "") + '">' +
         '<label>Bio (max 200 chars)</label>' +
-        '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself...">' +
-          escapeHTML(currentProfile.bio || "") +
-        '</textarea>' +
+'<div style="position:relative;">' +
+  '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself..." oninput="if(typeof attachGlobalMention===\'function\' && !this.dataset.mentionWired) { this.dataset.mentionWired=\'1\'; attachGlobalMention(\'bioInput\', \'bioSuggestions\'); }">' +
+    escapeHTML(currentProfile.bio || "") +
+  '</textarea>' +
+  '<div class="mention-suggestions" id="bioSuggestions" style="display:none; position:absolute; bottom:100%; margin-bottom:8px;"></div>' +
+'</div>' +
         '<label>Avatar Color (used when no picture is set)</label>' +
         '<div class="color-swatches" id="colorSwatches">' + swatches + '</div>' +
         '<div class="edit-preview">' +
