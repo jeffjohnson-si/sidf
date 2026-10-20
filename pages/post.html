@@ -75,6 +75,9 @@
     const params = new URLSearchParams(window.location.search);
     const postId = params.get("id");
     let currentUser = null;
+    
+    // We will now store objects with { username, avatar_url, avatar_color }
+    let allowedMentions = []; 
 
     async function init() {
       if (typeof showPostDetailSkeleton === "function") {
@@ -92,6 +95,20 @@
       if (!post) {
         postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home →</a></div>';
         return;
+      }
+
+      // FETCH FOLLOWING LIST FOR MENTIONS (with avatars)
+      if (currentUser) {
+        const { data: follows } = await _sb.from("follows").select("following_id").eq("follower_id", currentUser.id);
+        if (follows && follows.length) {
+          const ids = follows.map(f => f.following_id);
+          const { data: profiles } = await _sb.from("profiles").select("username, avatar_url, avatar_color").in("id", ids);
+          allowedMentions = profiles || [];
+        }
+        
+        // Add yourself to the list
+        const { data: myProfile } = await _sb.from("profiles").select("username, avatar_url, avatar_color").eq("id", currentUser.id).single();
+        if (myProfile) allowedMentions.push(myProfile);
       }
 
       document.getElementById("commentsSection").style.display = "block";
@@ -116,7 +133,6 @@
       }
       if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
 
-      await loadAllUsernames();
       await renderComments();
 
       if (currentUser) {
@@ -141,7 +157,6 @@
       if (list) list.dataset.loaded = "1";
       document.getElementById("commentCount").textContent = flat.length;
 
-      // Fetch user's comment votes to highlight the buttons
       if (currentUser && flat.length) {
          const commentIds = flat.map(c => c.id);
          const { data: myVotes } = await _sb.from("comment_votes")
@@ -173,7 +188,7 @@
         : '';
         
       const replyBtn = currentUser
-        ? '<button class="reply-btn" onclick="toggleReplyBox(\'' + comment.id + '\')">Reply</button>'
+        ? '<button class="reply-btn" onclick="toggleReplyBox(\'' + comment.id + '\', \'' + comment.author_username + '\')">Reply</button>'
         : '';
 
       const myVote = window._myCommentVotes ? window._myCommentVotes[comment.id] : null;
@@ -227,11 +242,11 @@
             likeBtn + dislikeBtn + replyBtn + deleteLink +
           '</div>' +
           '<div class="reply-box" id="' + replyBoxId + '" style="display:none;">' +
-            '<textarea class="reply-input" placeholder="Write a reply..." rows="2">@' + comment.author_username + ' </textarea>' +
+            '<textarea class="reply-input" id="reply-input-' + comment.id + '" placeholder="Write a reply..." rows="2">@' + comment.author_username + ' </textarea>' +
             '<div class="mention-suggestions" id="mention-suggestions-' + comment.id + '" style="display:none;"></div>' +
             '<div class="reply-actions">' +
               '<button class="btn btn-primary btn-sm" onclick="submitReply(\'' + comment.id + '\')">Post Reply</button>' +
-              '<button class="btn btn-outline btn-sm" onclick="toggleReplyBox(\'' + comment.id + '\')">Cancel</button>' +
+              '<button class="btn btn-outline btn-sm" onclick="toggleReplyBox(\'' + comment.id + '\', \'' + comment.author_username + '\')">Cancel</button>' +
             '</div>' +
           '</div>' +
           toggleHTML +
@@ -260,7 +275,7 @@
       setTimeout(function() { el.style.background = ""; }, 2500);
     }
 
-    function toggleReplyBox(commentId) {
+    function toggleReplyBox(commentId, authorUsername) {
       const box = document.getElementById("reply-box-" + commentId);
       if (!box) return;
       
@@ -268,9 +283,14 @@
         box.style.display = "block";
         const input = box.querySelector(".reply-input");
         if (input) {
+          if (!input.value.trim() || input.value.trim() === "@") {
+             input.value = "@" + authorUsername + " ";
+          }
           input.focus();
-          // Move cursor to the end of the text
           input.setSelectionRange(input.value.length, input.value.length);
+          
+          const suggestionsId = "mention-suggestions-" + commentId;
+          attachMentionAutocomplete("reply-input-" + commentId, suggestionsId);
         }
       } else {
         box.style.display = "none";
@@ -311,7 +331,7 @@
       document.getElementById("commentText").value = "";
       
       if (comment) {
-        localStorage.removeItem("sidf_feed_cache"); // Clear cache
+        localStorage.removeItem("sidf_feed_cache");
         await renderComments();
         if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
       } else {
@@ -335,11 +355,11 @@
       
       btn.disabled = false;
       btn.textContent = "Post Reply";
-      input.value = "@" + (commentAuthorUsername || "") + " "; // Reset to mention
+      input.value = ""; 
       box.style.display = "none";
       
       if (reply) {
-        localStorage.removeItem("sidf_feed_cache"); // Clear cache
+        localStorage.removeItem("sidf_feed_cache");
         await renderComments();
       } else {
         alert("Failed to post reply. Please try again.");
@@ -350,33 +370,34 @@
       await renderComments();
     };
 
-    let allUsernames = [];
-    
-    async function loadAllUsernames() {
-      try { allUsernames = await getAllUsernames(); }
-      catch (e) { allUsernames = []; }
-    }
-
     function attachMentionAutocomplete(textareaId, suggestionsId) {
       const textarea = document.getElementById(textareaId);
       const suggestions = document.getElementById(suggestionsId);
       if (!textarea || !suggestions) return;
       
-      textarea.addEventListener("input", function() {
-        const val = textarea.value;
-        
-        // 1. Check if we are in a mention (starts with @ or just typing a word)
-        const lastWord = val.split(/\s/).pop(); 
-        const query = lastWord.replace(/^@/, "").toLowerCase();
+      suggestions.addEventListener("mousedown", function(e) {
+        e.preventDefault(); 
+      });
 
-        if (!query || !allUsernames.length) {
+      textarea.replaceWith(textarea.cloneNode(true));
+      const newTextarea = document.getElementById(textareaId);
+      
+      newTextarea.addEventListener("input", function() {
+        const val = newTextarea.value;
+        const cursorPos = newTextarea.selectionStart;
+        const textBeforeCursor = val.substring(0, cursorPos);
+        
+        const match = textBeforeCursor.match(/@([A-Za-z0-9_]*)$/);
+
+        if (!match || !allowedMentions.length) {
           suggestions.style.display = "none";
           return;
         }
         
-        // 2. Find matching usernames
-        const matches = allUsernames.filter(function(u) {
-          return u.toLowerCase().startsWith(query) && u.toLowerCase() !== query;
+        const query = match[1].toLowerCase();
+        
+        const matches = allowedMentions.filter(function(u) {
+          return u.username.toLowerCase().startsWith(query) && u.username.toLowerCase() !== query;
         }).slice(0, 5);
         
         if (!matches.length) {
@@ -384,33 +405,40 @@
           return;
         }
         
-        // 3. Display suggestions
+        // Build the suggestion HTML with avatar
         suggestions.innerHTML = matches.map(function(u) {
-          return '<button type="button" class="mention-item" onclick="insertMention(\'' + textareaId + '\', \'' + u + '\')">@' + u + '</button>';
+          const avatar = renderAvatar(u.username, "sm", u.avatar_color, u.avatar_url);
+          return '<button type="button" class="mention-item" onclick="insertMention(\'' + textareaId + '\', \'' + suggestionsId + '\', \'' + u.username + '\')">' + avatar + '<span>@' + u.username + '</span></button>';
         }).join("");
         suggestions.style.display = "block";
       });
       
-      textarea.addEventListener("blur", function() {
-        setTimeout(function() { suggestions.style.display = "none"; }, 200);
+      document.addEventListener("click", function(e) {
+        if (!suggestions.contains(e.target) && e.target !== newTextarea) {
+          suggestions.style.display = "none";
+        }
       });
     }
 
-    function insertMention(textareaId, username) {
+    function insertMention(textareaId, suggestionsId, username) {
       const textarea = document.getElementById(textareaId);
       const val = textarea.value;
-      const words = val.split(/(\s+)/);
+      const cursorPos = textarea.selectionStart;
       
-      // Replace the last word with the @mention
-      if (words.length > 0) {
-        words[words.length - 1] = "@" + username + " ";
+      const textBeforeCursor = val.substring(0, cursorPos);
+      const lastAt = textBeforeCursor.lastIndexOf("@");
+      
+      if (lastAt !== -1) {
+        const before = val.substring(0, lastAt);
+        const after = val.substring(cursorPos);
+        textarea.value = before + "@" + username + " " + after;
+        
+        const newCursorPos = lastAt + username.length + 2; 
+        textarea.focus();
+        textarea.setSelectionRange(newCursorPos, newCursorPos);
       }
       
-      textarea.value = words.join("");
-      textarea.focus();
-      
-      // Hide suggestions
-      document.querySelectorAll(".mention-suggestions").forEach(el => el.style.display = "none");
+      document.getElementById(suggestionsId).style.display = "none";
     }
 
     init();

@@ -3694,3 +3694,25 @@ button.comment-vote-btn.voted-dislike svg {
   stroke: #E74C3C !important;
   fill: #E74C3C !important;
 }
+
+/* Mention Suggestions with Avatars */
+.mention-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+}
+.mention-item:hover {
+  background: #f4f6f8;
+}
+.mention-item .avatar-sm {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}

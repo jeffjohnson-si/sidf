@@ -245,6 +245,7 @@ async function addComment(postId, authorId, authorUsername, text) {
   if (error) { console.error(error); return null; }
 
   try {
+    // 1. Notify post author
     const { data: post } = await _sb.from("posts").select("author_id").eq("id", postId).single();
     if (post && post.author_id && post.author_id !== authorId) {
       await createNotification({
@@ -252,6 +253,8 @@ async function addComment(postId, authorId, authorUsername, text) {
         type: "comment_on_post", postId: postId, commentId: data.id, preview: text
       });
     }
+
+    // 2. Notify @mentioned users
     const mentions = extractMentions(text);
     for (const u of mentions) {
       if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
@@ -479,9 +482,11 @@ async function renderNavbarAuth() {
       '</a>' +
       '<button class="btn btn-outline nav-logout">Log Out</button>';
     block.querySelector(".nav-logout").onclick = async function() {
-      await logOut();
-      window.location.reload();
-    };
+  await logOut();
+  localStorage.removeItem("sidf_admin_mode");
+  window.location.reload();
+};
+
     const bell = block.querySelector("#notifBell");
     if (bell) {
       bell.addEventListener("click", function(e) {
@@ -533,22 +538,13 @@ async function attachLogoBehavior() {
   const inPages = window.location.pathname.includes("/pages/");
   if (!inPages) return;
 
-  const user = await getCurrentUser();
-  if (user) {
-    let isAdmin = false;
-    try {
-      if (typeof isCurrentUserAdmin === "function") {
-        isAdmin = await isCurrentUserAdmin();
-      }
-    } catch (e) { /* not admin or check failed */ }
-
-    if (isAdmin) {
-      logo.setAttribute("href", "admin.html");
-    } else {
-      logo.setAttribute("href", "home.html");
-    }
+  // Check if we are in "Admin Mode" (set during admin login)
+  const isAdminMode = localStorage.getItem("sidf_admin_mode") === "true";
+  
+  if (isAdminMode) {
+    logo.setAttribute("href", "admin.html");
   } else {
-    logo.setAttribute("href", "../index.html");
+    logo.setAttribute("href", "home.html");
   }
 }
 
@@ -764,19 +760,32 @@ async function addReply(postId, parentId, authorId, authorUsername, text) {
   if (error) { console.error(error); return null; }
 
   try {
+    // 1. Notify the parent comment's author
     const { data: parent } = await _sb.from("comments")
       .select("author_id").eq("id", parentId).single();
+      
+    let parentAuthorId = null;
     if (parent && parent.author_id && parent.author_id !== authorId) {
+      parentAuthorId = parent.author_id;
       await createNotification({
-        userId: parent.author_id, actorId: authorId, actorUsername: authorUsername,
+        userId: parentAuthorId, actorId: authorId, actorUsername: authorUsername,
         type: "reply", postId: postId, commentId: data.id, preview: text
       });
     }
 
+    // 2. Notify @mentioned users
     const mentions = extractMentions(text);
     for (const u of mentions) {
       if (u.toLowerCase() === authorUsername.toLowerCase()) continue;
-      if (parent && parent.author_id) continue;
+      
+      // Fetch the mentioned user's ID to check if they are the parent author
+      const { data: mentionedUser } = await _sb.from("profiles").select("id").ilike("username", u).maybeSingle();
+      
+      // If they are the parent author, skip the mention notification (they already got the reply one)
+      if (mentionedUser && mentionedUser.id === parentAuthorId) {
+        continue; 
+      }
+      
       await notifyUserByUsername(u, {
         actorId: authorId, actorUsername: authorUsername, type: "mention",
         postId: postId, commentId: data.id, preview: text

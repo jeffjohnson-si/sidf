@@ -102,6 +102,7 @@
 
         btn.textContent = "✅ Welcome, admin!";
         setTimeout(function() {
+          localStorage.setItem("sidf_admin_mode", "true");
           window.location.replace("/pages/admin.html");
         }, 800);
       } catch (err) {
