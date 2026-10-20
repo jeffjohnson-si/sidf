@@ -1,8 +1,7 @@
 {
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/admin", "destination": "/pages/admin-login.html" },
+    { "source": "/admin-login", "destination": "/pages/admin-login.html" },
+    { "source": "/banned", "destination": "/pages/banned.html" }
   ]
 }
