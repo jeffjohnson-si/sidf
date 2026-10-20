@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Profile �?SIDF</title>
+  <title>Profile —SIDF</title>
   <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -33,7 +33,7 @@
   </main>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF —Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -62,20 +62,20 @@
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       if (!username) {
-        container.innerHTML = '<div class="empty-msg">No user specified. <a href="home.html">Go home �?/a></div>';
+        container.innerHTML = '<div class="empty-msg">No user specified. <a href="home.html">Go home —/a></div>';
         return;
       }
 
       currentProfile = await getUserProfileByName(username);
       if (!currentProfile) {
-        container.innerHTML = '<div class="empty-msg">User <strong>u/' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home �?/a></div>';
+        container.innerHTML = '<div class="empty-msg">User <strong>u/' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home —/a></div>';
         return;
       }
 
       currentUserFull = await getUserProfile();
       isOwnProfile = currentUserFull && currentUserFull.id === currentProfile.id;
 
-      document.title = "u/" + currentProfile.username + " �?SIDF";
+      document.title = "u/" + currentProfile.username + " —SIDF";
 
       await renderProfileHeader();
       await renderProfileContent("posts");
@@ -87,7 +87,7 @@
       const bio = currentProfile.bio && currentProfile.bio.trim();
       const bioHTML = bio
         ? '<p class="profile-bio">' + parseMarkdown(bio) + '</p>'
-        : (isOwnProfile ? '<p class="profile-bio empty">No bio yet �?click Edit Profile to add one.</p>' : '');
+        : (isOwnProfile ? '<p class="profile-bio empty">No bio yet —click Edit Profile to add one.</p>' : '');
 
       const editBtn = isOwnProfile
         ? '<button class="btn btn-primary" id="editProfileBtn">Edit Profile</button>'

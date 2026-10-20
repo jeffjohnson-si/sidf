@@ -489,7 +489,7 @@ async function renderNavbarAuth() {
     block.querySelector(".nav-logout").onclick = async function() {
   await logOut();
   localStorage.removeItem("sidf_admin_mode");
-  window.location.reload();
+  window.location.replace("../index.html");
 };
 
     const bell = block.querySelector("#notifBell");
@@ -1642,42 +1642,40 @@ function fuzzyMatchUser(query, target) {
 }
 
 async function getUsersBySearch(query) {
-  if (!query || !query.trim()) return [];
-  const q = query.trim().toLowerCase();
+  if (!query) return [];
+  
+  // Fetch all profiles to apply fuzzy matching locally (since SQL can't easily do Levenshtein)
+  const { data: profiles, error } = await _sb
+    .from("profiles")
+    .select("id, username, display_name, bio, avatar_color, avatar_url, created_at");
+    
+  if (error || !profiles) return [];
 
-  const { data, error } = await _sb.from("profiles")
-    .select("id, username, display_name, bio, avatar_url, avatar_color, created_at");
-  if (error) { console.error(error); return []; }
-  const profiles = data || [];
+  const q = query.trim();
 
-  const matches = profiles.filter(function(p) {
-    return fuzzyMatchUser(q, p.username || "") || fuzzyMatchUser(q, p.display_name || "");
+  // Use our fuzzy matcher to filter users
+  const matches = profiles.filter(function(u) {
+    if (typeof isFuzzyMatch !== "function") return false;
+    
+    // Check username, display name, and bio
+    return isFuzzyMatch(q, u.username) || 
+           isFuzzyMatch(q, u.display_name || "") || 
+           isFuzzyMatch(q, u.bio || "");
   });
 
-  if (matches.length) {
-    try {
-      const ids = matches.map(function(p) { return p.id; });
-      const { data: postData } = await _sb.from("posts")
-        .select("author_id")
-        .in("author_id", ids);
-      const counts = {};
-      (postData || []).forEach(function(p) {
-        counts[p.author_id] = (counts[p.author_id] || 0) + 1;
-      });
-      matches.forEach(function(p) {
-        p.post_count = counts[p.id] || 0;
-      });
-    } catch (e) { /* non-critical */ }
+  // Fetch post counts for the matched users
+  const userIds = matches.map(m => m.id);
+  if (userIds.length > 0) {
+    const { data: postCounts } = await _sb.from("posts").select("author_id").in("author_id", userIds);
+    const countMap = {};
+    (postCounts || []).forEach(p => {
+      countMap[p.author_id] = (countMap[p.author_id] || 0) + 1;
+    });
+    
+    matches.forEach(m => {
+      m.post_count = countMap[m.id] || 0;
+    });
   }
-
-  matches.sort(function(a, b) {
-    const aDisp = (a.display_name || "").toLowerCase();
-    const bDisp = (b.display_name || "").toLowerCase();
-    const aExact = aDisp === q ? 1 : 0;
-    const bExact = bDisp === q ? 1 : 0;
-    if (aExact !== bExact) return bExact - aExact;
-    return (b.post_count || 0) - (a.post_count || 0);
-  });
 
   return matches;
 }
@@ -3055,3 +3053,59 @@ async function processMentionsInText(text, actorId, actorUsername, contextType) 
 }
 
 window.processMentionsInText = processMentionsInText;
+
+
+/* =========================================================
+   FUZZY SEARCH (Handles typos and misspellings)
+   ========================================================= */
+
+function calculateLevenshteinDistance(a, b) {
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  const matrix = [];
+  for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+  for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+
+  for (let i = 1; i <= b.length; i++) {
+    for (let j = 1; j <= a.length; j++) {
+      if (b.charAt(i - 1) === a.charAt(j - 1)) {
+        matrix[i][j] = matrix[i - 1][j - 1];
+      } else {
+        matrix[i][j] = Math.min(
+          matrix[i - 1][j - 1] + 1,
+          matrix[i][j - 1] + 1,
+          matrix[i - 1][j] + 1
+        );
+      }
+    }
+  }
+  return matrix[b.length][a.length];
+}
+
+function isFuzzyMatch(query, targetText) {
+  if (!targetText) return false;
+  const q = query.toLowerCase().trim();
+  const text = targetText.toLowerCase().trim();
+  
+  if (text.includes(q)) return true;
+  
+  const queryWords = q.split(/\s+/);
+  const textWords = text.split(/\s+/);
+  
+  for (const qWord of queryWords) {
+    if (qWord.length < 3) continue;
+    
+    let allowedTypos = 1;
+    if (qWord.length >= 5) allowedTypos = 2;
+    if (qWord.length >= 8) allowedTypos = 3;
+    
+    for (const tWord of textWords) {
+      if (calculateLevenshteinDistance(qWord, tWord) <= allowedTypos) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+window.isFuzzyMatch = isFuzzyMatch;

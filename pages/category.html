@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Category �?SIDF</title>
+  <title>Category —SIDF</title>
   <link rel="stylesheet" href="../css/style.css">
   <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
 </head>
@@ -43,7 +43,7 @@
   </main>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF —Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -54,10 +54,10 @@
     const cat = params.get("cat") || "general";
 
     const meta = {
-      politics:      { title: "🏛�?Politics",        desc: "Discuss government, policies, and elections." },
+      politics:      { title: "🏛—Politics",        desc: "Discuss government, policies, and elections." },
       economy:       { title: "💰 Economy",         desc: "Business, jobs, trade, and finance." },
       education:     { title: "🎓 Education",       desc: "Schools, universities, and learning." },
-      sports:        { title: "�?Sports",           desc: "Football, rugby, athletics, and more." },
+      sports:        { title: "—Sports",           desc: "Football, rugby, athletics, and more." },
       jokes:         { title: "😂 Jokes & Memes",    desc: "Comedy, memes, and funny stories." },
       gender:        { title: "⚖️ Gender",          desc: "Equality, rights, and respectful discussion." },
       health:        { title: "💪 Health & Fitness", desc: "Wellness, nutrition, and exercise." },
@@ -68,7 +68,7 @@
     const info = meta[cat] || { title: "Category", desc: "" };
     document.getElementById("catTitle").textContent = info.title;
     document.getElementById("catDesc").textContent = info.desc;
-    document.title = info.title.replace(/^\S+\s/, "") + " �?SIDF";
+    document.title = info.title.replace(/^\S+\s/, "") + " —SIDF";
 
     function showTab(name, btn) {
       document.querySelectorAll(".tab-content").forEach(function(el) { el.classList.remove("active"); });
@@ -117,12 +117,12 @@
       }
     })();
   
-    // ===== GUEST GATE �?redirect guests to landing page =====
+    // ===== GUEST GATE —redirect guests to landing page =====
     (async function() {
       try {
         const user = await getCurrentUser();
         if (!user) {
-          // Guest �?send to landing
+          // Guest —send to landing
           window.location.href = "../index.html";
         }
       } catch (e) { /* ignore */ }

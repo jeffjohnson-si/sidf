@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Post �?SIDF</title>
+  <title>Post —SIDF</title>
   <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -47,7 +47,7 @@
   </main>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF —Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -76,7 +76,7 @@
       const postDetailEl = document.getElementById("postDetail");
 
       if (!post) {
-        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home �?/a></div>';
+        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home —/a></div>';
         return;
       }
 
@@ -95,7 +95,7 @@
       }
 
       document.getElementById("commentsSection").style.display = "block";
-      document.title = post.title + " �?SIDF";
+      document.title = post.title + " —SIDF";
 
       const myVotes = await getMyVotes();
       const flat = await getAllCommentsFlat(postId);
@@ -204,7 +204,7 @@
           const label = "View " + hiddenReplies.length + " more repl" + (hiddenReplies.length === 1 ? "y" : "ies");
           toggleHTML =
             '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
-              '<span class="toggle-icon">�?/span> ' + label +
+              '<span class="toggle-icon">—/span> ' + label +
             '</button>';
           childrenHTML += '<div class="comment-children" id="children-' + comment.id + '" style="display:none;">' +
             hiddenReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
@@ -218,7 +218,7 @@
             '<a class="comment-author" href="profile.html?u=' + encodeURIComponent(comment.author_username) + '">' +
               avatar + '<span>u/' + escapeHTML(comment.author_username) + '</span>' +
             '</a>' +
-            '<span class="comment-time">�?' + timeAgo(comment.created_at) + '</span>' +
+            '<span class="comment-time">—' + timeAgo(comment.created_at) + '</span>' +
           '</div>' +
           '<p class="comment-text">' + textHTML + '</p>' +
           '<div class="comment-actions">' +
@@ -247,7 +247,7 @@
         if (parent.classList.contains("comment-children") && parent.style.display === "none") {
           parent.style.display = "block";
           const toggleBtn = document.getElementById("toggle-" + parent.id.replace("children-", ""));
-          if (toggleBtn) toggleBtn.innerHTML = '<span class="toggle-icon">�?/span> Hide replies';
+          if (toggleBtn) toggleBtn.innerHTML = '<span class="toggle-icon">—/span> Hide replies';
         }
         parent = parent.parentElement;
       }
@@ -287,12 +287,12 @@
       
       if (childrenEl.style.display === "none") {
         childrenEl.style.display = "block";
-        toggleBtn.innerHTML = '<span class="toggle-icon">�?/span> Hide replies';
+        toggleBtn.innerHTML = '<span class="toggle-icon">—/span> Hide replies';
       } else {
         childrenEl.style.display = "none";
         const hiddenCount = childrenEl.children.length;
         const label = "View " + hiddenCount + " more repl" + (hiddenCount === 1 ? "y" : "ies");
-        toggleBtn.innerHTML = '<span class="toggle-icon">�?/span> ' + label;
+        toggleBtn.innerHTML = '<span class="toggle-icon">—/span> ' + label;
       }
     }
 

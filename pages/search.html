@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Search �?SIDF</title>
-  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg"><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <title>Search — SIDF</title>
+  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
-<body>
 
   <nav class="navbar">
     <div class="nav-left">
@@ -37,7 +36,7 @@
   </main>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF —Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -88,17 +87,29 @@
       // Filter posts
       const q = query.toLowerCase();
       allPostMatches = posts.filter(function(p) {
-        const title = (p.title || "").toLowerCase();
-        const username = (p.author_username || "").toLowerCase();
-        const displayName = (p.author_display_name || "").toLowerCase();
+        const title = p.title || "";
+        const username = p.author_username || "";
+        const displayName = p.author_display_name || "";
+        const content = p.content || "";
         const catKey = p.category || "";
-        const catTitle = (typeof CATEGORIES !== "undefined" && CATEGORIES[catKey]) ? CATEGORIES[catKey].title.toLowerCase() : catKey.toLowerCase();
-        return title.indexOf(q) !== -1 ||
-               catTitle.indexOf(q) !== -1 ||
-               (typeof fuzzyMatchUser === "function" && (fuzzyMatchUser(q, username) || fuzzyMatchUser(q, displayName)));
+        const catTitle = (typeof CATEGORIES !== "undefined" && CATEGORIES[catKey]) ? CATEGORIES[catKey].title : catKey;
+        
+        return (typeof isFuzzyMatch === "function" && (
+          isFuzzyMatch(q, title) ||
+          isFuzzyMatch(q, content) ||
+          isFuzzyMatch(q, catTitle) ||
+          isFuzzyMatch(q, username) ||
+          isFuzzyMatch(q, displayName)
+        ));
       });
 
-      allUserMatches = users;
+      // Filter users again locally just to be 100% sure fuzzy match is applied
+      allUserMatches = users.filter(function(u) {
+        if (typeof isFuzzyMatch !== "function") return true; // fallback
+        return isFuzzyMatch(q, u.username) || 
+               isFuzzyMatch(q, u.display_name || "") || 
+               isFuzzyMatch(q, u.bio || "");
+      });
 
       // Update tab labels with counts
       document.getElementById("tabPostsBtn").textContent = "Posts (" + allPostMatches.length + ")";
@@ -183,12 +194,12 @@
       }
     })();
   
-    // ===== GUEST GATE �?redirect guests to landing page =====
+    // ===== GUEST GATE —redirect guests to landing page =====
     (async function() {
       try {
         const user = await getCurrentUser();
         if (!user) {
-          // Guest �?send to landing
+          // Guest —send to landing
           window.location.href = "../index.html";
         }
       } catch (e) { /* ignore */ }

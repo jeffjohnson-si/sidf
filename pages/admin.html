@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin �?SIDF</title>
+  <title>Admin —SIDF</title>
   <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg"><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
   <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -14,7 +14,7 @@
       <a href="home.html" class="sidf-logo" id="logoLink"><img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;"><span>SIDF</span></a>
     </div>
     <div class="nav-right">
-      <a href="home.html" class="btn btn-outline">�?Home</a>
+      <a href="home.html" class="btn btn-outline">—Home</a>
     </div>
   </nav>
 
@@ -45,7 +45,7 @@
   </main>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF —Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -63,13 +63,13 @@
       const isAdmin = await isCurrentUserAdmin();
 
       if (!isAdmin) {
-        // If logged in but not admin �?redirect to home
+        // If logged in but not admin —redirect to home
         const user = await getCurrentUser();
         if (user) {
           window.location.href = "home.html";
           return;
         }
-        // If not logged in �?redirect to admin login
+        // If not logged in —redirect to admin login
         window.location.href = "/admin-login";
         return;
       }
@@ -174,7 +174,7 @@
           '</div>' +
           '<div class="report-reason"><strong>Reason:</strong> ' + escapeHTML(r.reason) + '</div>' +
           (r.details ? '<div class="report-details"><strong>Details:</strong> ' + escapeHTML(r.details) + '</div>' : '') +
-          '<div class="report-meta">Reported by u/' + escapeHTML(r.reporter_username) + ' �?' + timeAgoStr + '</div>' +
+          '<div class="report-meta">Reported by u/' + escapeHTML(r.reporter_username) + ' —' + timeAgoStr + '</div>' +
           '<div id="report-content-' + r.id + '" class="report-content-preview"></div>' +
           resolvedInfo +
           actionsHTML +
@@ -199,7 +199,7 @@
     async function loadBannedUsers() {
       const container = document.getElementById("adminBanned");
       if (!container) return;
-      container.innerHTML = '<p class="empty-msg">Loading banned users�?/p>';
+      container.innerHTML = '<p class="empty-msg">Loading banned users—/p>';
 
       const { data, error } = await _sb
         .from("profiles")
@@ -252,7 +252,7 @@
     async function loadBannedUsers() {
       const container = document.getElementById("adminBanned");
       if (!container) return;
-      container.innerHTML = '<p class="empty-msg">Loading banned users�?/p>';
+      container.innerHTML = '<p class="empty-msg">Loading banned users—/p>';
 
       const { data, error } = await _sb
         .from("profiles")

@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SIDF �?Solomon Islands Discussion Forum</title>
-  <meta name="description" content="Solomon Islands Discussion Forum �?where all topics are discussed, debated, and voted.">
-  <link rel="icon" type="image/jpeg" href="images/sidf-logo.jpg"><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <title>SIDF — Solomon Islands Discussion Forum</title>
+  <meta name="description" content="Solomon Islands Discussion Forum — where all topics are discussed, debated, and voted.">
+  <link rel="icon" type="image/jpeg" href="images/sidf-logo.jpg">
   <link rel="stylesheet" href="css/style.css">
 
   <script>
@@ -41,7 +41,7 @@
 
   <header class="hero">
     <h1>Solomon Islands Discussion Forum</h1>
-    <p>Where all topics are discussed, debated, and voted �?your voice matters.</p>
+    <p>Where all topics are discussed, debated, and voted — your voice matters.</p>
     <a href="pages/login.html" class="btn btn-large">See What's Trending</a>
   </header>
 
@@ -56,7 +56,7 @@
   </section>
 
   <footer class="footer">
-    <p>© 2025 SIDF �?Solomon Islands Discussion Forum</p>
+    <p>© 2025 SIDF — Solomon Islands Discussion Forum</p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -81,7 +81,7 @@
         const posts = sortPosts(await getPosts(), "trending").slice(0, 5);
 
         if (!posts.length) {
-          container.innerHTML = '<p class="empty-msg">No posts yet. <a href="pages/login.html?mode=signup" style="color:var(--si-blue);">Be the first to post �?/a></p>';
+          container.innerHTML = '<p class="empty-msg">No posts yet. <a href="pages/login.html?mode=signup" style="color:var(--si-blue);">Be the first to post →</a></p>';
           return;
         }
 
