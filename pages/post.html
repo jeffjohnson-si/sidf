@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <script>
-    // Fast auth check — if no session, bounce to landing page before render
     (function() {
       try {
         var hasSession = false;
@@ -16,20 +15,23 @@
         if (!hasSession) {
           window.location.replace("../index.html");
         }
-      } catch (e) { /* storage blocked — let page continue */ }
+      } catch (e) { }
     })();
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Post — SIDF</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="icon" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
 
   <nav class="navbar">
     <div class="nav-left">
-      <a href="home.html" class="sidf-logo" id="logoLink"><img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;"><span>SIDF</span></a>
+      <a href="home.html" class="sidf-logo" id="logoLink">
+        <img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;">
+        <span>SIDF</span>
+      </a>
     </div>
     <div class="nav-right">
       <a href="home.html" class="btn btn-outline">← All Categories</a>
@@ -38,7 +40,6 @@
   </nav>
 
   <main class="post-container">
-
     <a href="home.html" class="back-link">← Back to Home</a>
 
     <div id="postDetail">
@@ -47,11 +48,11 @@
 
     <section class="comments-section" id="commentsSection" style="display:none;">
       <h2 class="comments-header">Comments (<span id="commentCount">0</span>)</h2>
-
+      
       <div id="commentLoginPrompt" class="login-prompt" style="display:none;">
-        <p>🔒 <a href="login.html">Log in</a> to join the conversation.</p>
+        <a href="login.html?redirect=post.html?id=0">Log in</a> to join the discussion.
       </div>
-
+      
       <form id="commentForm" class="comment-form" onsubmit="submitTopLevelComment(event)" style="display:none;">
         <textarea id="commentText" placeholder="What are your thoughts?" required minlength="1" maxlength="500" rows="3"></textarea>
         <div class="mention-suggestions" id="mentionSuggestionsTop" style="display:none;"></div>
@@ -60,7 +61,6 @@
 
       <div id="commentList" class="comment-list"></div>
     </section>
-
   </main>
 
   <footer class="footer">
@@ -75,16 +75,16 @@
     const params = new URLSearchParams(window.location.search);
     const postId = params.get("id");
     let currentUser = null;
-    let allUsernames = [];
 
     async function init() {
       if (typeof showPostDetailSkeleton === "function") {
         showPostDetailSkeleton("postDetail");
       }
+      
       await renderNavbarAuth();
-      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
-
+      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
+      
       currentUser = await getUserProfile();
       const post = postId ? await getPost(postId) : null;
       const postDetailEl = document.getElementById("postDetail");
@@ -99,12 +99,11 @@
 
       const myVotes = await getMyVotes();
       const flat = await getAllCommentsFlat(postId);
-      // Custom render: full content on detail page
+      
       let html = await renderPostCard(post, flat.length, myVotes[postId]);
-      // Replace the truncated preview with full content
+      
       if (post.content && post.content.trim()) {
         const fullContentHTML = '<div class="post-content-full">' + parseMarkdown(post.content) + '</div>';
-        // Find the preview paragraph and replace it
         html = html.replace(
           /<p class="post-content-preview">[\s\S]*?<\/p>/,
           fullContentHTML
@@ -127,54 +126,13 @@
         document.getElementById("commentLoginPrompt").style.display = "block";
       }
 
-      // Check for ?comment=ID and scroll/highlight
       const focusCommentId = params.get("comment");
       if (focusCommentId) {
         setTimeout(function() { focusComment(focusCommentId); }, 300);
       }
     }
 
-    async function focusComment(commentId) {
-      const el = document.querySelector('[data-comment-id="' + commentId + '"]');
-      if (!el) {
-        // Try again after a moment — comments might still be loading
-        setTimeout(function() { focusComment(commentId); }, 500);
-        return;
-      }
-
-      // Expand all parent threads
-      let parent = el.closest('.comment-children');
-      while (parent) {
-        parent.style.display = "block";
-        // Update parent toggle button to "Hide replies"
-        const parentThread = parent.closest('.comment-thread');
-        const grandParent = parent.parentElement;
-        if (grandParent && grandParent.classList.contains('comment')) {
-          const parentId = grandParent.getAttribute('data-comment-id');
-          const toggleBtn = document.getElementById('toggle-' + parentId);
-          if (toggleBtn) {
-            toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
-          }
-        }
-        parent = parent.parentElement ? parent.parentElement.closest('.comment-children') : null;
-      }
-
-      // Scroll to the comment
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-
-      // Flash highlight
-      el.classList.add("notif-highlight");
-      setTimeout(function() {
-        el.classList.remove("notif-highlight");
-      }, 2400);
-    }
-
-    async function loadAllUsernames() {
-      try { allUsernames = await getAllUsernames(); }
-      catch (e) { allUsernames = []; }
-    }
-
-    async function renderComments() {
+        async function renderComments() {
       const list = document.getElementById("commentList");
       if (typeof showCommentSkeletons === "function" && list && !list.dataset.loaded) {
         showCommentSkeletons("commentList", 3);
@@ -182,6 +140,18 @@
       const flat = await getAllCommentsFlat(postId);
       if (list) list.dataset.loaded = "1";
       document.getElementById("commentCount").textContent = flat.length;
+
+      // Fetch user's comment votes to highlight the buttons
+      if (currentUser && flat.length) {
+         const commentIds = flat.map(c => c.id);
+         const { data: myVotes } = await _sb.from("comment_votes")
+            .select("comment_id, vote_type")
+            .eq("user_id", currentUser.id)
+            .in("comment_id", commentIds);
+            
+         window._myCommentVotes = {};
+         (myVotes || []).forEach(v => { window._myCommentVotes[v.comment_id] = v.vote_type; });
+      }
 
       if (!flat.length) {
         list.innerHTML = '<p class="empty-msg">No comments yet. Be the first to comment!</p>';
@@ -197,28 +167,34 @@
       const isAuthor = currentUser && comment.author_id === currentUser.id;
       const avatar = renderAvatar(comment.author_username, "sm", null, (typeof getCachedAvatarUrl === "function" ? getCachedAvatarUrl(comment.author_username) : null));
       const textHTML = parseMarkdown(comment.text);
+      
       const deleteLink = isAuthor
         ? '<button class="delete-btn-comment" onclick="handleDeleteComment(\'' + comment.id + '\', \'' + postId + '\')">Delete</button>'
         : '';
+        
       const replyBtn = currentUser
         ? '<button class="reply-btn" onclick="toggleReplyBox(\'' + comment.id + '\')">Reply</button>'
         : '';
+        
+      const myVote = window._myCommentVotes ? window._myCommentVotes[comment.id] : null;
+      const likeClass = myVote === "like" ? " voted-like" : "";
+      const dislikeClass = myVote === "dislike" ? " voted-dislike" : "";
+      
+      const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg> <span id="like-count-' + comment.id + '">0</span></button>';
+      const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg> <span id="dislike-count-' + comment.id + '">0</span></button>';
 
       const replyBoxId = "reply-box-" + comment.id;
       const childrenCount = comment.children ? comment.children.length : 0;
       const childrenId = "children-" + comment.id;
 
-      // Facebook-style: 1 reply shows inline, 2+ replies collapse behind "View N replies"
       let childrenHTML = "";
       let toggleHTML = "";
 
       if (childrenCount === 1) {
-        // Single reply — show inline
         childrenHTML = '<div class="comment-children">' +
           renderCommentNode(comment.children[0], depth + 1) +
         '</div>';
       } else if (childrenCount >= 2) {
-        // Multiple replies — hide behind toggle
         const label = "View " + childrenCount + " replies";
         toggleHTML =
           '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
@@ -235,13 +211,14 @@
             '<a class="comment-author" href="profile.html?u=' + encodeURIComponent(comment.author_username) + '">' +
               avatar + '<span>u/' + escapeHTML(comment.author_username) + '</span>' +
             '</a>' +
-            '<span class="comment-time"> • ' + timeAgo(comment.created_at) + '</span>' +
-            replyBtn + likeBtn + dislikeBtn +
-            deleteLink +
+            '<span class="comment-time">• ' + timeAgo(comment.created_at) + '</span>' +
           '</div>' +
           '<p class="comment-text">' + textHTML + '</p>' +
+          '<div class="comment-actions">' +
+            likeBtn + dislikeBtn + replyBtn + deleteLink +
+          '</div>' +
           '<div class="reply-box" id="' + replyBoxId + '" style="display:none;">' +
-            '<textarea class="reply-input" placeholder="Write a reply..." rows="2"></textarea>' +
+            '<textarea class="reply-input" placeholder="Write a reply..." rows="2">@' + comment.author_username + ' </textarea>' +
             '<div class="mention-suggestions" id="mention-suggestions-' + comment.id + '" style="display:none;"></div>' +
             '<div class="reply-actions">' +
               '<button class="btn btn-primary btn-sm" onclick="submitReply(\'' + comment.id + '\')">Post Reply</button>' +
@@ -249,223 +226,172 @@
             '</div>' +
           '</div>' +
           toggleHTML +
+          childrenHTML +
         '</div>' +
-        childrenHTML +
       '</div>';
     }
 
-    // Toggle visibility of a comment's replies (Facebook-style)
+    async function focusComment(commentId) {
+      const el = document.querySelector('[data-comment-id="' + commentId + '"]');
+      if (!el) return;
+      
+      let parent = el.parentElement;
+      while (parent) {
+        if (parent.classList.contains("comment-children") && parent.style.display === "none") {
+          parent.style.display = "block";
+          const toggleBtn = document.getElementById("toggle-" + parent.id.replace("children-", ""));
+          if (toggleBtn) toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
+        }
+        parent = parent.parentElement;
+      }
+      
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.style.transition = "background 0.3s ease";
+      el.style.background = "#fff8e1";
+      setTimeout(function() { el.style.background = ""; }, 2500);
+    }
+
+    function toggleReplyBox(commentId) {
+      const box = document.getElementById("reply-box-" + commentId);
+      if (!box) return;
+      
+      if (box.style.display === "none") {
+        box.style.display = "block";
+        const input = box.querySelector(".reply-input");
+        if (input) input.focus();
+      } else {
+        box.style.display = "none";
+      }
+    }
+
     function toggleChildren(commentId) {
       const childrenEl = document.getElementById("children-" + commentId);
       const toggleBtn = document.getElementById("toggle-" + commentId);
       if (!childrenEl || !toggleBtn) return;
-
-      const isHidden = childrenEl.style.display === "none";
+      
       const icon = toggleBtn.querySelector(".toggle-icon");
-
-      if (isHidden) {
+      
+      if (childrenEl.style.display === "none") {
         childrenEl.style.display = "block";
         if (icon) icon.textContent = "▼";
-        // Update label to "Hide replies"
         toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
       } else {
         childrenEl.style.display = "none";
         if (icon) icon.textContent = "▶";
-        // Get count from rendered children
         const count = childrenEl.children.length;
         toggleBtn.innerHTML = '<span class="toggle-icon">▶</span> View ' + count + ' replies';
       }
     }
 
-    window.toggleChildren = toggleChildren;
-
-    function toggleReplyBox(commentId) {
-      const box = document.getElementById("reply-box-" + commentId);
-      if (!box) return;
-      const isHidden = box.style.display === "none";
-      box.style.display = isHidden ? "block" : "none";
-      if (isHidden) {
-        const input = box.querySelector(".reply-input");
-        if (input) {
-          input.focus();
-          attachMentionAutocompleteToElement(input, "mention-suggestions-" + commentId);
-        }
+    async function submitTopLevelComment(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+      
+      const text = document.getElementById("commentText").value.trim();
+      if (!text) return;
+      
+      const btn = document.getElementById("commentBtn");
+      btn.disabled = true;
+      btn.textContent = "Posting...";
+      
+      const comment = await addComment(postId, currentUser.id, currentUser.username, text);
+      
+      btn.disabled = false;
+      btn.textContent = "Post Comment";
+      document.getElementById("commentText").value = "";
+      
+      if (comment) {
+        await renderComments();
+        if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
+      } else {
+        alert("Failed to post comment. Please try again.");
       }
     }
 
     async function submitReply(parentId) {
       if (!currentUser) return;
+      
       const box = document.getElementById("reply-box-" + parentId);
-      if (!box) return;
       const input = box.querySelector(".reply-input");
       const text = input.value.trim();
       if (!text) return;
-
-      const btns = box.querySelectorAll("button");
-      btns.forEach(function(b) { b.disabled = true; });
-
-      const result = await addReply(postId, parentId, currentUser.id, currentUser.username, text);
-
-      if (!result) {
-        alert("Could not post reply. Please try again.");
-        btns.forEach(function(b) { b.disabled = false; });
-        return;
-      }
-
-      await renderComments();
-    }
-
-    async function submitTopLevelComment(e) {
-      e.preventDefault();
-      if (!currentUser) return;
-
-      const text = document.getElementById("commentText").value.trim();
-      if (!text) return;
-
-      const btn = document.getElementById("commentBtn");
+      
+      const btn = box.querySelector(".btn-primary");
       btn.disabled = true;
       btn.textContent = "Posting...";
-
-      await addComment(postId, currentUser.id, currentUser.username, text);
-
+      
+      const reply = await addReply(postId, parentId, currentUser.id, currentUser.username, text);
+      
       btn.disabled = false;
-      btn.textContent = "Post Comment";
-      document.getElementById("commentText").value = "";
-      document.getElementById("mentionSuggestionsTop").style.display = "none";
-
-      await renderComments();
+      btn.textContent = "Post Reply";
+      input.value = "";
+      box.style.display = "none";
+      
+      if (reply) {
+        await renderComments();
+      } else {
+        alert("Failed to post reply. Please try again.");
+      }
     }
 
     window.reloadComments = async function() {
       await renderComments();
     };
 
-    /* ---------- @MENTION AUTOCOMPLETE ---------- */
+    let allUsernames = [];
+    
+    async function loadAllUsernames() {
+      try { allUsernames = await getAllUsernames(); }
+      catch (e) { allUsernames = []; }
+    }
+
     function attachMentionAutocomplete(textareaId, suggestionsId) {
-      const ta = document.getElementById(textareaId);
-      if (!ta) return;
-      attachMentionAutocompleteToElement(ta, suggestionsId);
-    }
-
-    function attachMentionAutocompleteToElement(ta, suggestionsId) {
-      if (ta.dataset.mentionAttached) return;
-      ta.dataset.mentionAttached = "1";
-
-      ta.addEventListener("input", function() {
-        updateMentionSuggestions(ta, suggestionsId);
-      });
-      ta.addEventListener("keydown", function(e) {
-        const box = document.getElementById(suggestionsId);
-        if (!box || box.style.display === "none") return;
-        if (e.key === "Enter" && box.dataset.activeIndex !== undefined) {
-          const items = box.querySelectorAll(".mention-item");
-          const idx = parseInt(box.dataset.activeIndex, 10);
-          if (items[idx]) {
-            e.preventDefault();
-            items[idx].click();
-          }
+      const textarea = document.getElementById(textareaId);
+      const suggestions = document.getElementById(suggestionsId);
+      if (!textarea || !suggestions) return;
+      
+      textarea.addEventListener("input", function() {
+        const val = textarea.value;
+        const match = val.match(/@([A-Za-z0-9_]*)$/);
+        
+        if (!match || !allUsernames.length) {
+          suggestions.style.display = "none";
+          return;
         }
+        
+        const query = match[1].toLowerCase();
+        const matches = allUsernames.filter(function(u) {
+          return u.toLowerCase().indexOf(query) !== -1 && u.toLowerCase() !== query;
+        }).slice(0, 5);
+        
+        if (!matches.length) {
+          suggestions.style.display = "none";
+          return;
+        }
+        
+        suggestions.innerHTML = matches.map(function(u) {
+          return '<button type="button" class="mention-item" onclick="insertMention(\'' + textareaId + '\', \'' + u + '\')">@' + u + '</button>';
+        }).join("");
+        suggestions.style.display = "block";
+      });
+      
+      textarea.addEventListener("blur", function() {
+        setTimeout(function() { suggestions.style.display = "none"; }, 200);
       });
     }
 
-    function updateMentionSuggestions(ta, suggestionsId) {
-      const box = document.getElementById(suggestionsId);
-      if (!box) return;
-
-      const value = ta.value;
-      const caret = ta.selectionStart;
-      const before = value.slice(0, caret);
-      const match = before.match(/@([A-Za-z0-9_]*)$/);
-
-      if (!match) {
-        box.style.display = "none";
-        return;
-      }
-
-      const query = match[1].toLowerCase();
-      const candidates = allUsernames
-        .filter(function(u) { return u.toLowerCase().indexOf(query) === 0 && u.toLowerCase() !== (currentUser ? currentUser.username.toLowerCase() : ""); })
-        .slice(0, 5);
-
-      if (!candidates.length) {
-        box.style.display = "none";
-        return;
-      }
-
-      box.dataset.activeIndex = "0";
-      box.innerHTML = candidates.map(function(u, i) {
-        const cls = i === 0 ? "mention-item active" : "mention-item";
-        return '<div class="' + cls + '" data-username="' + u + '">' +
-          renderAvatar(u, "sm") + '<span>u/' + escapeHTML(u) + '</span>' +
-        '</div>';
-      }).join("");
-
-      box.querySelectorAll(".mention-item").forEach(function(el, i) {
-        el.addEventListener("mouseenter", function() {
-          box.dataset.activeIndex = String(i);
-          box.querySelectorAll(".mention-item").forEach(function(x) { x.classList.remove("active"); });
-          el.classList.add("active");
-        });
-        el.addEventListener("click", function() {
-          insertMention(ta, el.dataset.username);
-          box.style.display = "none";
-        });
-      });
-
-      box.style.display = "block";
-    }
-
-    function insertMention(ta, username) {
-      const value = ta.value;
-      const caret = ta.selectionStart;
-      const before = value.slice(0, caret);
-      const after = value.slice(caret);
-      const replaced = before.replace(/@([A-Za-z0-9_]*)$/, "@" + username + " ");
-      ta.value = replaced + after;
-      ta.focus();
-      const newPos = replaced.length;
-      ta.setSelectionRange(newPos, newPos);
+    function insertMention(textareaId, username) {
+      const textarea = document.getElementById(textareaId);
+      const val = textarea.value;
+      const newVal = val.replace(/@([A-Za-z0-9_]*)$/, "@" + username + " ");
+      textarea.value = newVal;
+      textarea.focus();
+      
+      const suggestions = document.getElementById("mentionSuggestionsTop");
+      if (suggestions) suggestions.style.display = "none";
     }
 
     init();
-  
-    // ===== NAVBAR SEARCH WIRING =====
-    (function setupNavbarSearch() {
-      const searchInput = document.getElementById("searchInput");
-      if (!searchInput) return;
-      // Don't double-wire if already has listener
-      if (searchInput.dataset.searchWired === "1") return;
-      searchInput.dataset.searchWired = "1";
-
-      searchInput.addEventListener("keydown", function(e) {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const q = searchInput.value.trim();
-          if (q) {
-            window.location.href = "search.html?q=" + encodeURIComponent(q);
-          }
-        }
-      });
-    })();
-  
-    // ===== BAN ENFORCEMENT (runs first on every page) =====
-    (async function() {
-      if (typeof checkAndEnforceBan === "function") {
-        await checkAndEnforceBan();
-      }
-    })();
-  
-    // ===== GUEST GATE — redirect guests to landing page =====
-    (async function() {
-      try {
-        const user = await getCurrentUser();
-        if (!user) {
-          // Guest — send to landing
-          window.location.href = "../index.html";
-        }
-      } catch (e) { /* ignore */ }
-    })();
   </script>
-
 </body>
 </html>

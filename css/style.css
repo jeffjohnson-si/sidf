@@ -3649,3 +3649,48 @@ ol.md-list { list-style: decimal; }
   background: #f4f6f8;
   border-color: #0057B8;
 }
+
+/* Force the blue color for active votes */
+button.comment-vote-btn.voted {
+  background-color: #e8f0fa !important;
+  border-color: #0057B8 !important;
+  color: #0057B8 !important;
+}
+button.comment-vote-btn.voted svg {
+  stroke: #0057B8 !important;
+  fill: none !important;
+}
+
+/* Aggressive styling to force blue on voted buttons */
+button.comment-vote-btn.voted,
+button.comment-vote-btn.voted:hover {
+  background-color: #e8f0fa !important;
+  border: 1px solid #0057B8 !important;
+  color: #0057B8 !important;
+}
+
+button.comment-vote-btn.voted svg {
+  stroke: #0057B8 !important;
+  fill: #0057B8 !important;
+}
+
+/* Specific colors for Like (Blue) and Dislike (Red) */
+button.comment-vote-btn.voted-like {
+  background-color: #e8f0fa !important;
+  border-color: #0057B8 !important;
+  color: #0057B8 !important;
+}
+button.comment-vote-btn.voted-like svg {
+  stroke: #0057B8 !important;
+  fill: #0057B8 !important;
+}
+
+button.comment-vote-btn.voted-dislike {
+  background-color: #FDECEA !important;
+  border-color: #E74C3C !important;
+  color: #E74C3C !important;
+}
+button.comment-vote-btn.voted-dislike svg {
+  stroke: #E74C3C !important;
+  fill: #E74C3C !important;
+}

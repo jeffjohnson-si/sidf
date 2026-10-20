@@ -2759,3 +2759,96 @@ function toggleReadMore(e, btn) {
 window.toggleReadMore = toggleReadMore;
 
 window.currentUserCache = null;
+
+
+/* =========================================================
+   COMMENT VOTES (LIKE / DISLIKE)
+   ========================================================= */
+
+
+
+/* =========================================================
+   COMMENT VOTES (LIKE / DISLIKE)
+   ========================================================= */
+
+async function castCommentVote(commentId, voteType, authorId, authorUsername) {
+  const user = await getCurrentUser();
+  if (!user) { window.location.href = "login.html"; return; }
+
+  // Check if they already voted
+  const { data: existing } = await _sb.from("comment_votes")
+    .select("*").eq("comment_id", commentId).eq("user_id", user.id).maybeSingle();
+
+  let isNewVote = false;
+
+  if (existing) {
+    if (existing.vote_type === voteType) {
+      // Remove vote if they click the same button
+      await _sb.from("comment_votes").delete().eq("id", existing.id);
+    } else {
+      // Change vote
+      await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
+    }
+  } else {
+    // New vote
+    await _sb.from("comment_votes").insert({
+      comment_id: commentId,
+      user_id: user.id,
+      vote_type: voteType
+    });
+    isNewVote = true;
+  }
+
+  // Send notification to the comment author
+  if (isNewVote && authorId !== user.id) {
+    try {
+      const myProfile = await getUserProfile();
+      const myUsername = (myProfile && myProfile.username) || "someone";
+      await createNotification({
+        userId: authorId,
+        actorId: user.id,
+        actorUsername: myUsername,
+        type: "comment_vote",
+        postId: null,
+        commentId: commentId,
+        preview: voteType === "like" ? "liked your comment." : "disliked your comment."
+      });
+    } catch (e) { console.warn("Comment vote notification failed:", e); }
+  }
+
+  // Update the UI counts and colors locally
+  const likeBtn = document.getElementById("like-btn-" + commentId);
+  const dislikeBtn = document.getElementById("dislike-btn-" + commentId);
+  
+  if (likeBtn && dislikeBtn) {
+    // Remove active colors from both first
+    likeBtn.classList.remove("voted-like", "voted-dislike");
+    dislikeBtn.classList.remove("voted-like", "voted-dislike");
+    
+    // Add the correct color to the one they clicked (if they didn't just remove their vote)
+    if (!existing || existing.vote_type !== voteType) {
+      if (voteType === "like") likeBtn.classList.add("voted-like");
+      if (voteType === "dislike") dislikeBtn.classList.add("voted-dislike");
+    }
+  }
+
+  const commentEl = document.querySelector('[data-comment-id="' + commentId + '"]');
+  if (commentEl) {
+    const likeEl = commentEl.querySelector("#like-count-" + commentId);
+    const dislikeEl = commentEl.querySelector("#dislike-count-" + commentId);
+    
+    // Fetch fresh counts
+    const { data: allVotes } = await _sb.from("comment_votes").select("vote_type").eq("comment_id", commentId);
+    let likes = 0;
+    let dislikes = 0;
+    (allVotes || []).forEach(v => {
+      if (v.vote_type === "like") likes++;
+      if (v.vote_type === "dislike") dislikes++;
+    });
+    
+    if (likeEl) likeEl.textContent = likes;
+    if (dislikeEl) dislikeEl.textContent = dislikes;
+  }
+}
+
+window.castCommentVote = castCommentVote;
