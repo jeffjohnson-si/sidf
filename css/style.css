@@ -3630,3 +3630,22 @@ ol.md-list { list-style: decimal; }
   white-space: pre-wrap;
   margin-top: 4px;
 }
+
+/* Comment Vote Buttons */
+.comment-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: 1px solid #ccc;
+  padding: 4px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 12px;
+  margin-right: 8px;
+  transition: all 0.15s ease;
+}
+.comment-vote-btn:hover {
+  background: #f4f6f8;
+  border-color: #0057B8;
+}
