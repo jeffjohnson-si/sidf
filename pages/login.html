@@ -5,6 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Log In — SIDF</title>
   <link rel="stylesheet" href="../css/style.css">
+
+  <script>
+    // If a Supabase session exists, skip the login page and go straight to the feed
+    (function() {
+      try {
+        var hasSession = false;
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") !== -1) {
+            hasSession = true;
+            break;
+          }
+        }
+        if (hasSession) {
+          window.location.replace("home.html");
+        }
+      } catch (e) { /* storage blocked */ }
+    })();
+  </script>
 </head>
 <body>
 
