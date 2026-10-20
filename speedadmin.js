@@ -17,13 +17,13 @@ const newLoadFn = `async function loadReports() {
       const container = document.getElementById("adminReports");
       if (!container) return;
 
-      // 1. Show Skeletons instantly
+      // 1. Show skeletons instantly
       if (typeof showReportSkeletons === "function") {
         showReportSkeletons("adminReports", 5);
       }
 
       try {
-        // 2. Fetch all reports and all profiles IN PARALLEL
+        // 2. Fetch all reports and all profiles in parallel
         const [reportsRes, profilesRes] = await Promise.all([
           _sb.from("reports").select("*").order("created_at", { ascending: false }).limit(100),
           _sb.from("profiles").select("id, username, display_name, is_admin")
@@ -33,13 +33,13 @@ const newLoadFn = `async function loadReports() {
 
         allReports = reportsRes.data || [];
         
-        // Build a fast lookup map for usernames
+        // Build a lookup map for usernames
         const profileMap = {};
         (profilesRes.data || []).forEach(p => {
           profileMap[p.id] = p;
         });
 
-        // Attach profile data to reports in memory (no extra database calls)
+        // Attach profile data to reports in memory
         allReports.forEach(r => {
           r._reporter_profile = profileMap[r.reporter_id] || null;
         });
@@ -56,4 +56,4 @@ const newLoadFn = `async function loadReports() {
 
 content = content.slice(0, startIndex) + newLoadFn + content.slice(endIndex);
 fs.writeFileSync(path, content, 'utf8');
-console.log('✅ Optimized admin panel report loading.');
+console.log('✅ Optimized admin report loading.');
