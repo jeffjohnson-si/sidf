@@ -4,7 +4,13 @@
    ========================================================= */
 
 /* ---------- SUPABASE CLIENT ---------- */
-const _sb = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+const _sb = supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true
+  }
+});
 
 const CATEGORIES = {
   politics:      { title: "Politics",         icon: "politics" },
