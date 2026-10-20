@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <script>
-    // Fast auth check — if no session, bounce to landing page before render
     (function() {
       try {
         var hasSession = false;
@@ -16,13 +15,12 @@
         if (!hasSession) {
           window.location.replace("../index.html");
         }
-      } catch (e) { /* storage blocked — let page continue */ }
+      } catch (e) { }
     })();
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Home — SIDF</title>
-  <meta name="description" content="Solomon Islands Discussion Forum — where all topics are discussed, debated, and voted.">
   <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
@@ -43,7 +41,6 @@
 
   <main class="home-container">
 
-    <!-- WELCOME CARD -->
     <div class="welcome-card" id="welcomeCard" style="position: relative;">
       <button class="welcome-close" id="closeWelcomeBtn" title="Dismiss" style="position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.2); border: none; color: #fff; font-size: 18px; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10;">&times;</button>
       <h1>Welcome to SIDF</h1>
@@ -51,7 +48,6 @@
       <a href="create.html" class="btn btn-primary" id="welcomeCta">Start a Discussion</a>
     </div>
 
-    <!-- STATS BAR -->
     <div class="stats-bar" id="statsBar">
       <span class="stats-item"><span id="statPosts">—</span> posts</span>
       <span class="stats-sep">·</span>
@@ -60,7 +56,6 @@
       <span class="stats-item"><span id="statUsers">—</span> members</span>
     </div>
 
-    <!-- CATEGORIES & FILTERS -->
     <section class="latest-section">
       <div class="category-tabs-home" id="categoryTabs">
         <button class="cat-tab active" data-cat="all">All</button>
@@ -83,7 +78,6 @@
         <button class="sort-tab" data-sort="following">Following</button>
       </div>
 
-      <!-- POST FEED -->
       <div class="post-list" id="homePosts">
         <p class="empty-msg">Loading posts...</p>
       </div>
@@ -108,28 +102,10 @@
     let currentUserCache = null;
 
     async function init() {
-      // 1. INSTANT LOAD from cache
-      const cachedFeed = null; // Temporarily disabled cache to fix count
-      if (cachedFeed) {
-        try {
-          const parsed = JSON.parse(cachedFeed);
-          allPosts = parsed.posts || [];
-          allVotes = parsed.votes || {};
-          allComments = parsed.comments || {};
-          currentUserCache = parsed.user || null;
-          window.currentUserCache = currentUserCache;
-          
-          updateStatsBar();
-          updateWelcomeCard();
-          await renderFeed(); // Render instantly
-        } catch(e) {}
-      } else {
-        if (typeof showPostSkeletons === "function") {
-          showPostSkeletons("homePosts", 5);
-        }
+      if (typeof showPostSkeletons === "function") {
+        showPostSkeletons("homePosts", 5);
       }
       
-      // 2. FETCH FRESH DATA in background
       try {
         const [profile, posts, votes, commentsData, avatarData] = await Promise.all([
           getUserProfile(),
@@ -156,27 +132,16 @@
            if (typeof _avatarUrlCache !== 'undefined') _avatarUrlCache = cache;
         }
 
-        // Save to cache for next time
-        localStorage.setItem("sidf_feed_cache", JSON.stringify({
-          posts: allPosts,
-          votes: allVotes,
-          comments: allComments,
-          user: currentUserCache,
-          timestamp: Date.now()
-        }));
-
         await renderNavbarAuth();
         if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
         
         updateStatsBar();
         updateWelcomeCard();
         
-        await renderFeed(); // Re-render with fresh data
+        await renderFeed();
       } catch (e) {
         console.error("Init failed:", e);
-        if (document.getElementById("homePosts").innerHTML.includes("Loading")) {
-           document.getElementById("homePosts").innerHTML = '<p class="empty-msg">Failed to load posts.</p>';
-        }
+        document.getElementById("homePosts").innerHTML = '<p class="empty-msg">Failed to load posts.</p>';
       }
     }
 
@@ -251,7 +216,6 @@
       container.innerHTML = cards.join("");
     }
 
-    // Wire Tabs
     document.querySelectorAll(".cat-tab").forEach(function(tab) {
       tab.addEventListener("click", function() {
         document.querySelectorAll(".cat-tab").forEach(function(t) { t.classList.remove("active"); });
@@ -270,7 +234,6 @@
       });
     });
 
-    // Search
     const searchInput = document.getElementById("searchInput");
     if (searchInput) {
       searchInput.addEventListener("keydown", function(e) {
@@ -282,7 +245,6 @@
       });
     }
 
-    // Close welcome card
     const closeBtn = document.getElementById("closeWelcomeBtn");
     if (closeBtn) {
       closeBtn.addEventListener("click", function() {

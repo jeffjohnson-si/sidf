@@ -4,14 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Create Post — SIDF</title>
-  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg"><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
 
   <nav class="navbar">
     <div class="nav-left">
-      <a href="home.html" class="sidf-logo" id="logoLink"><img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;"><span>SIDF</span></a>
+      <a href="home.html" class="sidf-logo" id="logoLink">
+        <img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;">
+        <span>SIDF</span>
+      </a>
     </div>
     <div class="nav-right">
       <a href="home.html" class="btn btn-outline">← Back to Home</a>
@@ -19,22 +22,14 @@
   </nav>
 
   <main class="create-container">
+    <h1 class="page-title">Create a Post</h1>
+    <p class="page-subtitle" id="sharingAs">Sharing as...</p>
 
-    <div id="loginPrompt" class="login-prompt" style="display:none;">
-      <h1>🔒 Log in to post</h1>
-      <p>You need an account to create a post on SIDF.</p>
-      <a id="loginLink" href="login.html" class="btn btn-primary btn-large">Log In or Sign Up</a>
-    </div>
-
-    <div id="createSection" style="display:none;">
-      <h1 class="page-title">Create a Post</h1>
-      <p class="page-subtitle">Sharing as <strong id="postingAs"></strong></p>
-
+    <div class="create-box">
       <form id="createForm" class="create-form">
-
         <label for="catSelect">Category</label>
         <select id="catSelect" required>
-          <option value="">-- Choose a category --</option>
+          <option value="" disabled selected>-- Choose a category --</option>
           <option value="politics">Politics</option>
           <option value="economy">Economy</option>
           <option value="education">Education</option>
@@ -47,19 +42,19 @@
         </select>
 
         <label for="titleInput">Title</label>
-        <input type="text" id="titleInput" placeholder="A short headline..." required minlength="4" maxlength="140">
+        <input type="text" id="titleInput" placeholder="A short headline..." required maxlength="140">
 
         <label for="contentInput">Content (optional, Markdown supported)</label>
-        <textarea id="contentInput" placeholder="Share your thoughts... You can use **bold**, *italic*, links, lists, and quotes." maxlength="5000" rows="6"></textarea>
+        <textarea id="contentInput" rows="6" placeholder="Share your thoughts... You can use **bold**, *italic*, links, lists, and quotes." maxlength="5000"></textarea>
 
         <label>Image (optional)</label>
-        <div class="image-upload-area" id="imageUploadArea">
+        <div class="image-upload-row">
           <input type="file" id="imageInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
           <button type="button" class="btn btn-outline" id="pickImageBtn">Choose Image</button>
           <span class="image-upload-hint">Max 5 MB · JPG, PNG, GIF, WebP</span>
         </div>
         <div class="image-preview-wrap" id="imagePreviewWrap" style="display:none;">
-          <img id="imagePreview" class="image-preview" alt="Preview">
+          <img id="imagePreview" src="" alt="Preview">
           <button type="button" class="image-remove-btn" id="removeImageBtn">✕ Remove</button>
         </div>
 
@@ -67,12 +62,7 @@
 
         <button type="submit" class="btn btn-primary btn-large create-submit" id="submitBtn">Post to SIDF</button>
       </form>
-
-      <div id="successMsg" class="success-msg" style="display:none;">
-        ✅ Post created! <a href="home.html">Go to home</a> or <a href="create.html">create another</a>.
-      </div>
     </div>
-
   </main>
 
   <footer class="footer">
@@ -90,24 +80,17 @@
     async function init() {
       await renderNavbarAuth();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
+      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
 
       currentUser = await getUserProfile();
-
       if (!currentUser) {
-        document.getElementById("loginPrompt").style.display = "block";
-        const redirect = encodeURIComponent("create.html");
-        document.getElementById("loginLink").href = "login.html?redirect=" + redirect;
+        window.location.href = "login.html?redirect=create.html";
         return;
       }
 
-      document.getElementById("createSection").style.display = "block";
-      document.getElementById("postingAs").textContent = "u/" + currentUser.username;
-
-      const preselect = new URLSearchParams(window.location.search).get("cat");
-      if (preselect) document.getElementById("catSelect").value = preselect;
-
-      setupImageUpload();
+      document.getElementById("sharingAs").textContent = "Sharing as u/" + currentUser.username;
       setupSubmitHandler();
+      setupImageUpload();
     }
 
     function setupImageUpload() {
@@ -116,48 +99,41 @@
       const previewWrap = document.getElementById("imagePreviewWrap");
       const previewImg = document.getElementById("imagePreview");
       const removeBtn = document.getElementById("removeImageBtn");
-      const errEl = document.getElementById("errorMsg");
 
-      if (!pickBtn) return;
+      if (!pickBtn || !fileInput) return;
 
       pickBtn.addEventListener("click", function() { fileInput.click(); });
 
       fileInput.addEventListener("change", function(e) {
         const file = e.target.files && e.target.files[0];
-        errEl.style.display = "none";
-
         if (!file) return;
 
         if (file.size > 5 * 1024 * 1024) {
-          errEl.textContent = "Image must be under 5 MB";
-          errEl.style.display = "block";
-          fileInput.value = "";
-          return;
-        }
-
-        const allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-        if (allowed.indexOf(file.type) === -1) {
-          errEl.textContent = "Only JPG, PNG, GIF, or WebP images allowed";
-          errEl.style.display = "block";
+          alert("Image must be under 5 MB");
           fileInput.value = "";
           return;
         }
 
         selectedImageFile = file;
+        
         const reader = new FileReader();
         reader.onload = function(ev) {
           previewImg.src = ev.target.result;
           previewWrap.style.display = "block";
+          pickBtn.textContent = "Change Image";
         };
         reader.readAsDataURL(file);
       });
 
-      removeBtn.addEventListener("click", function() {
-        selectedImageFile = null;
-        fileInput.value = "";
-        previewWrap.style.display = "none";
-        previewImg.src = "";
-      });
+      if (removeBtn) {
+        removeBtn.addEventListener("click", function() {
+          selectedImageFile = null;
+          fileInput.value = "";
+          previewImg.src = "";
+          previewWrap.style.display = "none";
+          pickBtn.textContent = "Choose Image";
+        });
+      }
     }
 
     function setupSubmitHandler() {
@@ -170,6 +146,7 @@
 
         const category = document.getElementById("catSelect").value;
         const title = document.getElementById("titleInput").value.trim();
+        const content = document.getElementById("contentInput").value.trim();
         const errEl = document.getElementById("errorMsg");
         errEl.style.display = "none";
 
@@ -193,13 +170,11 @@
         }
 
         btn.textContent = "Posting...";
-        const contentInput = document.getElementById("contentInput");
-        const contentText = contentInput ? contentInput.value.trim() : "";
 
         const post = await addPost({
           category: category,
           title: title,
-          content: contentText,
+          content: content,
           author_id: currentUser.id,
           author_username: currentUser.username,
           image_url: imageUrl
@@ -225,43 +200,6 @@
     }
 
     init();
-  
-    // ===== NAVBAR SEARCH WIRING =====
-    (function setupNavbarSearch() {
-      const searchInput = document.getElementById("searchInput");
-      if (!searchInput) return;
-      // Don't double-wire if already has listener
-      if (searchInput.dataset.searchWired === "1") return;
-      searchInput.dataset.searchWired = "1";
-
-      searchInput.addEventListener("keydown", function(e) {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const q = searchInput.value.trim();
-          if (q) {
-            window.location.href = "search.html?q=" + encodeURIComponent(q);
-          }
-        }
-      });
-    })();
-  
-    // ===== BAN ENFORCEMENT (runs first on every page) =====
-    (async function() {
-      if (typeof checkAndEnforceBan === "function") {
-        await checkAndEnforceBan();
-      }
-    })();
-  
-    // ===== GUEST GATE — redirect guests to landing page =====
-    (async function() {
-      try {
-        const user = await getCurrentUser();
-        if (!user) {
-          // Guest — send to landing
-          window.location.href = "../index.html";
-        }
-      } catch (e) { /* ignore */ }
-    })();
   </script>
 
 </body>
