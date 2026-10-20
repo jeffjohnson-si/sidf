@@ -792,21 +792,29 @@ async function getAllCommentsFlat(postId) {
     .select("*")
     .eq("post_id", postId)
     .order("created_at", { ascending: true });
+    
   if (error) { console.error(error); return []; }
   const comments = data || [];
 
-  try {
-    const { data: profiles } = await _sb
-      .from("profiles")
-      .select("username, display_name");
-    const displayMap = {};
-    (profiles || []).forEach(function(p) {
-      if (p.display_name) displayMap[p.username] = p.display_name;
+  // Fetch votes for these comments to get counts
+  if (comments.length) {
+    const commentIds = comments.map(c => c.id);
+    const { data: votes } = await _sb.from("comment_votes")
+      .select("comment_id, vote_type")
+      .in("comment_id", commentIds);
+      
+    const countMap = {};
+    (votes || []).forEach(v => {
+      if (!countMap[v.comment_id]) countMap[v.comment_id] = { likes: 0, dislikes: 0 };
+      if (v.vote_type === "like") countMap[v.comment_id].likes++;
+      if (v.vote_type === "dislike") countMap[v.comment_id].dislikes++;
     });
-    comments.forEach(function(c) {
-      c.author_display_name = displayMap[c.author_username] || "";
+
+    comments.forEach(c => {
+      c.likes_count = countMap[c.id] ? countMap[c.id].likes : 0;
+      c.dislikes_count = countMap[c.id] ? countMap[c.id].dislikes : 0;
     });
-  } catch (e) { /* non-critical */ }
+  }
 
   return comments;
 }
@@ -827,9 +835,9 @@ function buildCommentTree(flatComments) {
     }
   });
 
-  function sortLevel(list) {
+    function sortLevel(list) {
     list.sort(function(a, b) {
-      return new Date(b.created_at) - new Date(a.created_at);
+      return new Date(a.created_at) - new Date(b.created_at);
     });
     list.forEach(function(c) { sortLevel(c.children); });
   }
@@ -1071,6 +1079,10 @@ async function toggleNotifDropdown() {
       else if (n.type === "comment_on_post") typeLabel = "commented on your post";
       else if (n.type === "vote") typeLabel = "voted on your post";
       else if (n.type === "follow") typeLabel = "started following you";
+      else if (n.type === "comment_vote") {
+        if (n.preview && n.preview.includes("liked")) typeLabel = "liked your comment";
+        else typeLabel = "disliked your comment";
+      }
       else if (n.type === "report_update") typeLabel = "";
       else if (n.type === "warning") typeLabel = "";
 
@@ -2771,84 +2783,83 @@ window.currentUserCache = null;
    COMMENT VOTES (LIKE / DISLIKE)
    ========================================================= */
 
-async function castCommentVote(commentId, voteType, authorId, authorUsername) {
+async function castCommentVote(commentId, voteType, authorId, authorUsername, btnEl) {
   const user = await getCurrentUser();
   if (!user) { window.location.href = "login.html"; return; }
 
-  // Check if they already voted
-  const { data: existing } = await _sb.from("comment_votes")
-    .select("*").eq("comment_id", commentId).eq("user_id", user.id).maybeSingle();
-
-  let isNewVote = false;
-
-  if (existing) {
-    if (existing.vote_type === voteType) {
-      // Remove vote if they click the same button
-      await _sb.from("comment_votes").delete().eq("id", existing.id);
-    } else {
-      // Change vote
-      await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
-    }
-  } else {
-    // New vote
-    await _sb.from("comment_votes").insert({
-      comment_id: commentId,
-      user_id: user.id,
-      vote_type: voteType
-    });
-    isNewVote = true;
-  }
-
-  // Send notification to the comment author
-  if (isNewVote && authorId !== user.id) {
-    try {
-      const myProfile = await getUserProfile();
-      const myUsername = (myProfile && myProfile.username) || "someone";
-      await createNotification({
-        userId: authorId,
-        actorId: user.id,
-        actorUsername: myUsername,
-        type: "comment_vote",
-        postId: null,
-        commentId: commentId,
-        preview: voteType === "like" ? "liked your comment." : "disliked your comment."
-      });
-    } catch (e) { console.warn("Comment vote notification failed:", e); }
-  }
-
-  // Update the UI counts and colors locally
   const likeBtn = document.getElementById("like-btn-" + commentId);
   const dislikeBtn = document.getElementById("dislike-btn-" + commentId);
+  const likeEl = document.getElementById("like-count-" + commentId);
+  const dislikeEl = document.getElementById("dislike-count-" + commentId);
+
+  // --- 1. OPTIMISTIC UI UPDATE (Instant) ---
+  let isCurrentlyLiked = likeBtn && likeBtn.classList.contains("voted-like");
+  let isCurrentlyDisliked = dislikeBtn && dislikeBtn.classList.contains("voted-dislike");
   
-  if (likeBtn && dislikeBtn) {
-    // Remove active colors from both first
-    likeBtn.classList.remove("voted-like", "voted-dislike");
-    dislikeBtn.classList.remove("voted-like", "voted-dislike");
-    
-    // Add the correct color to the one they clicked (if they didn't just remove their vote)
-    if (!existing || existing.vote_type !== voteType) {
-      if (voteType === "like") likeBtn.classList.add("voted-like");
-      if (voteType === "dislike") dislikeBtn.classList.add("voted-dislike");
+  let currentLikes = parseInt(likeEl ? likeEl.textContent : 0);
+  let currentDislikes = parseInt(dislikeEl ? dislikeEl.textContent : 0);
+
+  // Reset classes
+  if (likeBtn) likeBtn.classList.remove("voted-like", "voted-dislike");
+  if (dislikeBtn) dislikeBtn.classList.remove("voted-like", "voted-dislike");
+
+  if (voteType === "like") {
+    if (isCurrentlyLiked) {
+      currentLikes = Math.max(0, currentLikes - 1); // Remove like
+    } else {
+      currentLikes++; // Add like
+      if (isCurrentlyDisliked) currentDislikes = Math.max(0, currentDislikes - 1); // Remove dislike
+      if (likeBtn) likeBtn.classList.add("voted-like");
+    }
+  } else if (voteType === "dislike") {
+    if (isCurrentlyDisliked) {
+      currentDislikes = Math.max(0, currentDislikes - 1); // Remove dislike
+    } else {
+      currentDislikes++; // Add dislike
+      if (isCurrentlyLiked) currentLikes = Math.max(0, currentLikes - 1); // Remove like
+      if (dislikeBtn) dislikeBtn.classList.add("voted-dislike");
     }
   }
 
-  const commentEl = document.querySelector('[data-comment-id="' + commentId + '"]');
-  if (commentEl) {
-    const likeEl = commentEl.querySelector("#like-count-" + commentId);
-    const dislikeEl = commentEl.querySelector("#dislike-count-" + commentId);
-    
-    // Fetch fresh counts
-    const { data: allVotes } = await _sb.from("comment_votes").select("vote_type").eq("comment_id", commentId);
-    let likes = 0;
-    let dislikes = 0;
-    (allVotes || []).forEach(v => {
-      if (v.vote_type === "like") likes++;
-      if (v.vote_type === "dislike") dislikes++;
-    });
-    
-    if (likeEl) likeEl.textContent = likes;
-    if (dislikeEl) dislikeEl.textContent = dislikes;
+  if (likeEl) likeEl.textContent = currentLikes;
+  if (dislikeEl) dislikeEl.textContent = currentDislikes;
+
+  // --- 2. DATABASE UPDATE (Background) ---
+  try {
+    const { data: existing } = await _sb.from("comment_votes")
+      .select("*").eq("comment_id", commentId).eq("user_id", user.id).maybeSingle();
+
+    let isNewVote = false;
+
+    if (existing) {
+      if (existing.vote_type === voteType) {
+        await _sb.from("comment_votes").delete().eq("id", existing.id);
+      } else {
+        await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
+      }
+    } else {
+      await _sb.from("comment_votes").insert({
+        comment_id: commentId, user_id: user.id, vote_type: voteType
+      });
+      isNewVote = true;
+    }
+
+    // Send notification
+    if (isNewVote && authorId !== user.id) {
+      const myProfile = await getUserProfile();
+      const myUsername = (myProfile && myProfile.username) || "someone";
+            // Fetch the postId from the comment so the notification links correctly
+      const { data: commentData } = await _sb.from("comments").select("post_id").eq("id", commentId).single();
+      const actualPostId = commentData ? commentData.post_id : null;
+
+      await createNotification({
+        userId: authorId, actorId: user.id, actorUsername: myUsername,
+        type: "comment_vote", postId: actualPostId, commentId: commentId,
+        preview: voteType === "like" ? "liked your comment." : "disliked your comment."
+      });
+    }
+  } catch (err) {
+    console.warn("Failed to save vote to database:", err);
   }
 }
-
 window.castCommentVote = castCommentVote;

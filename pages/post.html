@@ -180,30 +180,37 @@
       const likeClass = myVote === "like" ? " voted-like" : "";
       const dislikeClass = myVote === "dislike" ? " voted-dislike" : "";
       
-      const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg> <span id="like-count-' + comment.id + '">0</span></button>';
-      const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg> <span id="dislike-count-' + comment.id + '">0</span></button>';
+      const likes = comment.likes_count || 0; const dislikes = comment.dislikes_count || 0;
+      const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg> <span id="like-count-' + comment.id + '">' + likes + '</span></button>';
+      const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg> <span id="dislike-count-' + comment.id + '">' + dislikes + '</span></button>';
 
       const replyBoxId = "reply-box-" + comment.id;
       const childrenCount = comment.children ? comment.children.length : 0;
       const childrenId = "children-" + comment.id;
 
-      let childrenHTML = "";
-      let toggleHTML = "";
+              // Show first 3 replies inline, hide the rest behind a "View more" button
+        let childrenHTML = "";
+        let toggleHTML = "";
+    
+        if (childrenCount > 0) {
+          const visibleReplies = comment.children.slice(0, 3);
+          const hiddenReplies = comment.children.slice(3);
+          
+          childrenHTML = '<div class="comment-children">' +
+            visibleReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
+          '</div>';
 
-      if (childrenCount === 1) {
-        childrenHTML = '<div class="comment-children">' +
-          renderCommentNode(comment.children[0], depth + 1) +
-        '</div>';
-      } else if (childrenCount >= 2) {
-        const label = "View " + childrenCount + " replies";
-        toggleHTML =
-          '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
-            '<span class="toggle-icon">▶</span> ' + label +
-          '</button>';
-        childrenHTML = '<div class="comment-children" id="' + childrenId + '" style="display:none;">' +
-          comment.children.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
-        '</div>';
-      }
+          if (hiddenReplies.length > 0) {
+            const label = "View " + hiddenReplies.length + " more repl" + (hiddenReplies.length === 1 ? "y" : "ies");
+            toggleHTML =
+              '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
+                '<span class="toggle-icon">▶</span> ' + label +
+              '</button>';
+            childrenHTML += '<div class="comment-children" id="children-' + comment.id + '" style="display:none;">' +
+              hiddenReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
+            '</div>';
+          }
+        }
 
       return '<div class="comment-thread">' +
         '<div class="comment" data-comment-id="' + comment.id + '">' +
@@ -269,17 +276,14 @@
       const toggleBtn = document.getElementById("toggle-" + commentId);
       if (!childrenEl || !toggleBtn) return;
       
-      const icon = toggleBtn.querySelector(".toggle-icon");
-      
       if (childrenEl.style.display === "none") {
         childrenEl.style.display = "block";
-        if (icon) icon.textContent = "▼";
         toggleBtn.innerHTML = '<span class="toggle-icon">▼</span> Hide replies';
       } else {
         childrenEl.style.display = "none";
-        if (icon) icon.textContent = "▶";
-        const count = childrenEl.children.length;
-        toggleBtn.innerHTML = '<span class="toggle-icon">▶</span> View ' + count + ' replies';
+        const hiddenCount = childrenEl.children.length;
+        const label = "View " + hiddenCount + " more repl" + (hiddenCount === 1 ? "y" : "ies");
+        toggleBtn.innerHTML = '<span class="toggle-icon">▶</span> ' + label;
       }
     }
 
