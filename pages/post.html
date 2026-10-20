@@ -132,7 +132,7 @@
       }
     }
 
-        async function renderComments() {
+    async function renderComments() {
       const list = document.getElementById("commentList");
       if (typeof showCommentSkeletons === "function" && list && !list.dataset.loaded) {
         showCommentSkeletons("commentList", 3);
@@ -175,42 +175,44 @@
       const replyBtn = currentUser
         ? '<button class="reply-btn" onclick="toggleReplyBox(\'' + comment.id + '\')">Reply</button>'
         : '';
-        
+
       const myVote = window._myCommentVotes ? window._myCommentVotes[comment.id] : null;
       const likeClass = myVote === "like" ? " voted-like" : "";
       const dislikeClass = myVote === "dislike" ? " voted-dislike" : "";
       
-      const likes = comment.likes_count || 0; const dislikes = comment.dislikes_count || 0;
+      const likes = comment.likes_count || 0;
+      const dislikes = comment.dislikes_count || 0;
+
       const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg> <span id="like-count-' + comment.id + '">' + likes + '</span></button>';
+      
       const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg> <span id="dislike-count-' + comment.id + '">' + dislikes + '</span></button>';
 
       const replyBoxId = "reply-box-" + comment.id;
       const childrenCount = comment.children ? comment.children.length : 0;
       const childrenId = "children-" + comment.id;
 
-              // Show first 3 replies inline, hide the rest behind a "View more" button
-        let childrenHTML = "";
-        let toggleHTML = "";
-    
-        if (childrenCount > 0) {
-          const visibleReplies = comment.children.slice(0, 3);
-          const hiddenReplies = comment.children.slice(3);
-          
-          childrenHTML = '<div class="comment-children">' +
-            visibleReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
-          '</div>';
+      let childrenHTML = "";
+      let toggleHTML = "";
 
-          if (hiddenReplies.length > 0) {
-            const label = "View " + hiddenReplies.length + " more repl" + (hiddenReplies.length === 1 ? "y" : "ies");
-            toggleHTML =
-              '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
-                '<span class="toggle-icon">▶</span> ' + label +
-              '</button>';
-            childrenHTML += '<div class="comment-children" id="children-' + comment.id + '" style="display:none;">' +
-              hiddenReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
-            '</div>';
-          }
+      if (childrenCount > 0) {
+        const visibleReplies = comment.children.slice(0, 3);
+        const hiddenReplies = comment.children.slice(3);
+        
+        childrenHTML = '<div class="comment-children">' +
+          visibleReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
+        '</div>';
+
+        if (hiddenReplies.length > 0) {
+          const label = "View " + hiddenReplies.length + " more repl" + (hiddenReplies.length === 1 ? "y" : "ies");
+          toggleHTML =
+            '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
+              '<span class="toggle-icon">▶</span> ' + label +
+            '</button>';
+          childrenHTML += '<div class="comment-children" id="children-' + comment.id + '" style="display:none;">' +
+            hiddenReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
+          '</div>';
         }
+      }
 
       return '<div class="comment-thread">' +
         '<div class="comment" data-comment-id="' + comment.id + '">' +
@@ -265,7 +267,11 @@
       if (box.style.display === "none") {
         box.style.display = "block";
         const input = box.querySelector(".reply-input");
-        if (input) input.focus();
+        if (input) {
+          input.focus();
+          // Move cursor to the end of the text
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
       } else {
         box.style.display = "none";
       }
@@ -307,6 +313,7 @@
       if (comment) {
         localStorage.removeItem("sidf_feed_cache"); // Clear cache
         await renderComments();
+        if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
       } else {
         alert("Failed to post comment. Please try again.");
       }
@@ -328,10 +335,11 @@
       
       btn.disabled = false;
       btn.textContent = "Post Reply";
-      input.value = "";
+      input.value = "@" + (commentAuthorUsername || "") + " "; // Reset to mention
       box.style.display = "none";
       
       if (reply) {
+        localStorage.removeItem("sidf_feed_cache"); // Clear cache
         await renderComments();
       } else {
         alert("Failed to post reply. Please try again.");
@@ -356,16 +364,19 @@
       
       textarea.addEventListener("input", function() {
         const val = textarea.value;
-        const match = val.match(/@([A-Za-z0-9_]*)$/);
         
-        if (!match || !allUsernames.length) {
+        // 1. Check if we are in a mention (starts with @ or just typing a word)
+        const lastWord = val.split(/\s/).pop(); 
+        const query = lastWord.replace(/^@/, "").toLowerCase();
+
+        if (!query || !allUsernames.length) {
           suggestions.style.display = "none";
           return;
         }
         
-        const query = match[1].toLowerCase();
+        // 2. Find matching usernames
         const matches = allUsernames.filter(function(u) {
-          return u.toLowerCase().indexOf(query) !== -1 && u.toLowerCase() !== query;
+          return u.toLowerCase().startsWith(query) && u.toLowerCase() !== query;
         }).slice(0, 5);
         
         if (!matches.length) {
@@ -373,6 +384,7 @@
           return;
         }
         
+        // 3. Display suggestions
         suggestions.innerHTML = matches.map(function(u) {
           return '<button type="button" class="mention-item" onclick="insertMention(\'' + textareaId + '\', \'' + u + '\')">@' + u + '</button>';
         }).join("");
@@ -387,12 +399,18 @@
     function insertMention(textareaId, username) {
       const textarea = document.getElementById(textareaId);
       const val = textarea.value;
-      const newVal = val.replace(/@([A-Za-z0-9_]*)$/, "@" + username + " ");
-      textarea.value = newVal;
+      const words = val.split(/(\s+)/);
+      
+      // Replace the last word with the @mention
+      if (words.length > 0) {
+        words[words.length - 1] = "@" + username + " ";
+      }
+      
+      textarea.value = words.join("");
       textarea.focus();
       
-      const suggestions = document.getElementById("mentionSuggestionsTop");
-      if (suggestions) suggestions.style.display = "none";
+      // Hide suggestions
+      document.querySelectorAll(".mention-suggestions").forEach(el => el.style.display = "none");
     }
 
     init();
