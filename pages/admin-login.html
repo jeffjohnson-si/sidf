@@ -102,7 +102,7 @@
 
         btn.textContent = "✅ Welcome, admin!";
         setTimeout(function() {
-          window.location.href = "/pages/admin.html";
+          window.location.replace("/pages/admin.html");
         }, 800);
       } catch (err) {
         console.error("Admin login error:", err);

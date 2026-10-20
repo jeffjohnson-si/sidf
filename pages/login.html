@@ -154,7 +154,7 @@
       }
 
       const redirect = urlParams.get("redirect") || "home.html";
-      window.location.href = redirect;
+      window.location.replace(redirect);
     }
 
     switchMode(mode);
