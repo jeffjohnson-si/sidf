@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
   <script>
-    // Fast auth check — if no session, bounce to landing page before render
     (function() {
       try {
         var hasSession = false;
@@ -16,20 +15,23 @@
         if (!hasSession) {
           window.location.replace("../index.html");
         }
-      } catch (e) { /* storage blocked — let page continue */ }
+      } catch (e) { }
     })();
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Profile — SIDF</title>
-  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg"><rect width='100' height='100' rx='22' fill='%230057B8'/><text x='50' y='72' font-family='Inter,sans-serif' font-size='62' font-weight='800' text-anchor='middle' fill='white'>S</text></svg>">
+  <link rel="icon" type="image/jpeg" href="../images/sidf-logo.jpg">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
 
   <nav class="navbar">
     <div class="nav-left">
-      <a href="home.html" class="sidf-logo" id="logoLink"><img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;"><span>SIDF</span></a>
+      <a href="home.html" class="sidf-logo" id="logoLink">
+        <img src="../images/sidf-logo.jpg" alt="SIDF" style="height: 32px; width: auto; border-radius: 6px; margin-right: 8px; vertical-align: middle;">
+        <span>SIDF</span>
+      </a>
     </div>
     <div class="nav-right">
       <a href="home.html" class="btn btn-outline">← All Categories</a>
@@ -72,6 +74,7 @@
       if (typeof showProfileSkeleton === "function") {
         showProfileSkeleton("profileContent");
       }
+      
       await renderNavbarAuth();
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
@@ -100,7 +103,7 @@
     async function renderProfileHeader() {
       const bio = currentProfile.bio && currentProfile.bio.trim();
       const bioHTML = bio
-        ? '<p class="profile-bio">' + escapeHTML(bio) + '</p>'
+        ? '<p class="profile-bio">' + parseMarkdown(bio) + '</p>'
         : (isOwnProfile ? '<p class="profile-bio empty">No bio yet — click Edit Profile to add one.</p>' : '');
 
       const editBtn = isOwnProfile
@@ -118,7 +121,8 @@
         followerCount = f1 || 0;
         followingCount = f2 || 0;
       } catch (e) { /* ignore */ }
-             const statsHTML = '<p class="profile-stats">' +
+
+      const statsHTML = '<p class="profile-stats">' +
         '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')">' + followerCount + ' followers</span> &middot; ' +
         '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')">' + followingCount + ' following</span>' +
       '</p>';
@@ -175,9 +179,9 @@
           return;
         }
         const myVotes = await getMyVotes();
-        const cards = posts.map(function(p) {
-          return buildSimplePostCard(p, myVotes[p.id]);
-        });
+        const cards = await Promise.all(posts.map(async function(p) {
+          return await buildSimplePostCard(p, myVotes[p.id]);
+        }));
         content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
       } else if (tab === "saved") {
         const posts = await getMySavedPosts();
@@ -186,14 +190,14 @@
           return;
         }
         const myVotes = await getMyVotes();
-        const cards = posts.map(function(p) {
-          return buildSimplePostCard(p, myVotes[p.id]);
-        });
+        const cards = await Promise.all(posts.map(async function(p) {
+          return await buildSimplePostCard(p, myVotes[p.id]);
+        }));
         content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
       }
     }
 
-    function buildSimplePostCard(post, myVote) {
+    async function buildSimplePostCard(post, myVote) {
       const cat = CATEGORIES[post.category] || { title: post.category };
       const score = post.votes || 0;
       let scoreClass = "vote-neutral";
@@ -312,12 +316,12 @@
         '<label>Display Name (optional, max 40 chars)</label>' +
         '<input type="text" id="displayNameInput" maxlength="40" placeholder="e.g. Jefferson Johnson" value="' + escapeHTML(currentProfile.display_name || "") + '">' +
         '<label>Bio (max 200 chars)</label>' +
-'<div style="position:relative;">' +
-  '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself..." oninput="if(typeof attachGlobalMention===\'function\' && !this.dataset.mentionWired) { this.dataset.mentionWired=\'1\'; attachGlobalMention(\'bioInput\', \'bioSuggestions\'); }">' +
-    escapeHTML(currentProfile.bio || "") +
-  '</textarea>' +
-  '<div class="mention-suggestions" id="bioSuggestions" style="display:none; position:absolute; bottom:100%; margin-bottom:8px;"></div>' +
-'</div>' +
+        '<div style="position:relative;">' +
+          '<textarea id="bioInput" maxlength="200" rows="3" placeholder="Tell the community a bit about yourself..." oninput="if(typeof attachGlobalMention===\'function\' && !this.dataset.mentionWired) { this.dataset.mentionWired=\'1\'; attachGlobalMention(\'bioInput\', \'bioSuggestions\'); }">' +
+            escapeHTML(currentProfile.bio || "") +
+          '</textarea>' +
+          '<div class="mention-suggestions" id="bioSuggestions" style="display:none; position:absolute; bottom:100%; margin-bottom:8px; z-index:100;"></div>' +
+        '</div>' +
         '<label>Avatar Color (used when no picture is set)</label>' +
         '<div class="color-swatches" id="colorSwatches">' + swatches + '</div>' +
         '<div class="edit-preview">' +
@@ -448,7 +452,6 @@
       });
     }
 
-
     async function showFollowList(userId, type, username) {
       const existing = document.getElementById("followListModal");
       if (existing) existing.remove();
@@ -495,7 +498,6 @@
       }
     }
     window.showFollowList = showFollowList;
-
 
     init();
   </script>
