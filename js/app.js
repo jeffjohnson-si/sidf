@@ -486,11 +486,12 @@ async function renderNavbarAuth() {
         avatarHTML + '<span>' + escapeHTML((user.display_name || "").trim() || "u/" + user.username) + '</span>' +
       '</a>' +
       '<button class="btn btn-outline nav-logout">Log Out</button>';
-    block.querySelector(".nav-logout").onclick = async function() {
-  await logOut();
-  localStorage.removeItem("sidf_admin_mode");
-  window.location.replace("../index.html");
-};
+    block.querySelector(".nav-logout").onclick = function(e) {
+      e.preventDefault();
+      if (typeof showLogoutModal === "function") {
+        showLogoutModal();
+      }
+    };
 
     const bell = block.querySelector("#notifBell");
     if (bell) {
@@ -3109,3 +3110,73 @@ function isFuzzyMatch(query, targetText) {
   return false;
 }
 window.isFuzzyMatch = isFuzzyMatch;
+
+
+/* =========================================================
+   CUSTOM LOGOUT MODAL
+   ========================================================= */
+
+function showLogoutModal() {
+  // Remove existing modal if any
+  const existing = document.getElementById("logoutModal");
+  if (existing) existing.remove();
+
+  const modal = document.createElement("div");
+  modal.id = "logoutModal";
+  modal.className = "modal-overlay";
+  
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width: 400px; text-align: center; padding: 30px;">
+      <h3 style="margin-top: 0; font-size: 20px; color: #333;">Log Out</h3>
+      <p style="color: #666; margin-bottom: 25px;">Are you sure you want to log out of SIDF?</p>
+      <div style="display: flex; gap: 10px; justify-content: center;">
+        <button id="cancelLogoutBtn" class="btn btn-outline" style="flex: 1;">Cancel</button>
+        <button id="confirmLogoutBtn" class="btn btn-primary" style="flex: 1; background-color: #E74C3C; border-color: #E74C3C;">Log Out</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  // Wire up buttons
+  document.getElementById("cancelLogoutBtn").onclick = function() {
+    modal.remove();
+  };
+
+  document.getElementById("confirmLogoutBtn").onclick = async function() {
+    this.textContent = "Logging out...";
+    this.disabled = true;
+    await logOut();
+    localStorage.removeItem("sidf_admin_mode");
+    window.location.replace("../index.html");
+  };
+  
+  // Close on outside click
+  modal.addEventListener("click", function(e) {
+    if (e.target === modal) {
+      modal.remove();
+    }
+  });
+}
+
+window.showLogoutModal = showLogoutModal;
+
+
+/* =========================================================
+   TRENDING ALGORITHM (Votes + Comments)
+   ========================================================= */
+
+function calculateTrendingScore(post, commentCount) {
+  const votes = post.votes || 0;
+  const comments = commentCount || 0;
+  
+  // Weight: Votes are worth 1 point, Comments are worth 3 points (discussion is key)
+  const engagementScore = votes + (comments * 3);
+  
+  // Time decay: Newer posts get a slight boost, older posts fade out
+  const hoursOld = (new Date() - new Date(post.created_at)) / (1000 * 60 * 60);
+  
+  // Avoid division by zero, add 2 hours to the denominator so scores don't explode
+  return engagementScore / Math.pow(hoursOld + 2, 1.2);
+}
+window.calculateTrendingScore = calculateTrendingScore;
