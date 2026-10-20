@@ -305,8 +305,8 @@
       document.getElementById("commentText").value = "";
       
       if (comment) {
+        localStorage.removeItem("sidf_feed_cache"); // Clear cache
         await renderComments();
-        if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
       } else {
         alert("Failed to post comment. Please try again.");
       }

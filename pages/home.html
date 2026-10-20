@@ -109,7 +109,7 @@
 
     async function init() {
       // 1. INSTANT LOAD from cache
-      const cachedFeed = localStorage.getItem("sidf_feed_cache");
+      const cachedFeed = null; // Temporarily disabled cache to fix count
       if (cachedFeed) {
         try {
           const parsed = JSON.parse(cachedFeed);
@@ -135,7 +135,7 @@
           getUserProfile(),
           getPosts(),
           getMyVotes(),
-          _sb.from("comments").select("post_id"),
+          _sb.from("comments").select("post_id").is("parent_id", null),
           _sb.from("profiles").select("username, avatar_url, display_name")
         ]);
 
