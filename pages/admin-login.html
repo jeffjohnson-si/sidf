@@ -95,14 +95,14 @@
             .single();
           if (profile && profile.banned === true) {
             await logOut();
-            window.location.href = "banned.html";
+            window.location.href = "/pages/banned.html";
             return;
           }
         }
 
         btn.textContent = "✅ Welcome, admin!";
         setTimeout(function() {
-          window.location.href = "admin.html";
+          window.location.href = "/pages/admin.html";
         }, 800);
       } catch (err) {
         console.error("Admin login error:", err);
