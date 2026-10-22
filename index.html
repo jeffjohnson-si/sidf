@@ -119,7 +119,7 @@
             '</div>' +
             '<p style="margin: 0; font-weight: 500; font-size: 15px; line-height: 1.4;">' + escapeHTML(p.title) + '</p>' +
             '<div style="display: flex; justify-content: flex-end; margin-top: 4px;">' +
-              '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; font-size: 13px; white-space: nowrap;">' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
+              '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; font-size: 13px; white-space: nowrap;">' + formatNumber(p.votes) + ' votes · ' + formatNumber(p.comments_count) + ' comments</span>' +
             '</div>' +
           '</div>';
         }).join("");

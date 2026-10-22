@@ -370,7 +370,7 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
       '<button class="' + voteBtnClass + '" onclick="event.stopPropagation(); openVotePopup(\'' + post.id + '\', \'' + (myVote || "") + '\', this)">' +
         Icons.vote + '<span>' + voteBtnLabel + '</span>' +
       '</button>' +
-      '<div class="post-score ' + scoreClass + '">' + scoreLabel + '</div>' +
+      '<div class="post-score ' + scoreClass + '">' + formatNumber(scoreLabel) + '</div>' +
     '</div>' +
     '<div class="post-content" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
       '<div class="post-header">' +
@@ -3180,3 +3180,27 @@ function calculateTrendingScore(post, commentCount) {
   return engagementScore / Math.pow(hoursOld + 2, 1.2);
 }
 window.calculateTrendingScore = calculateTrendingScore;
+
+
+/* =========================================================
+   NUMBER FORMATTER (1000 -> 1k, 1000000 -> 1M)
+   ========================================================= */
+function formatNumber(num) {
+  if (num === undefined || num === null) return "0";
+  const n = Number(num);
+  if (n < 1000) return n.toString();
+  
+  if (n < 1000000) {
+    const k = n / 1000;
+    // If it's exactly 1k, 2k, etc., drop the .0
+    return (k % 1 === 0 ? k : k.toFixed(1)) + "k";
+  }
+  
+  if (n < 1000000000) {
+    const m = n / 1000000;
+    return (m % 1 === 0 ? m : m.toFixed(1)) + "M";
+  }
+  
+  return n.toString();
+}
+window.formatNumber = formatNumber;
