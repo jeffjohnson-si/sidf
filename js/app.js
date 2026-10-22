@@ -77,7 +77,6 @@ async function getPosts(category) {
   if (error) { console.error(error); return []; }
   if (!posts || !posts.length) return [];
 
-  // Filter out posts by banned users
   const _bannedIds = await getBannedUserIds();
   const _filteredPosts = posts.filter(function(p) { return !_bannedIds.has(p.author_id); });
   if (!_filteredPosts.length) return [];
@@ -85,68 +84,61 @@ async function getPosts(category) {
   posts.length = 0;
   _filteredPosts.forEach(function(p) { posts.push(p); });
 
-  // 1. Compute live scores from votes table
   const postIds = posts.map(function(p) { return p.id; });
-  const { data: votesData } = await _sb
-    .from("votes")
-    .select("post_id, vote_type")
-    .in("post_id", postIds);
-
+  const { data: votesData } = await _sb.from("votes").select("post_id, vote_type").in("post_id", postIds);
   const scores = {};
   (votesData || []).forEach(function(v) {
     if (!scores[v.post_id]) scores[v.post_id] = 0;
     scores[v.post_id] += (v.vote_type === "agree" ? 1 : -1);
   });
+  posts.forEach(function(p) { p.votes = scores[p.id] || 0; p.live_score = p.votes; });
 
-  posts.forEach(function(p) {
-    p.votes = scores[p.id] || 0;
-    p.live_score = p.votes;
-  });
-
-  // 2. Fetch latest author profiles to update usernames
   try {
     const authorIds = [...new Set(posts.map(p => p.author_id))];
     const { data: profiles } = await _sb.from("profiles")
-      .select("id, username, display_name")
+      .select("id, username, display_name, avatar_url, avatar_color")
       .in("id", authorIds);
-      
     const profileMap = {};
     (profiles || []).forEach(p => { profileMap[p.id] = p; });
-    
     posts.forEach(function(p) {
-      const freshProfile = profileMap[p.author_id];
-      if (freshProfile) {
-        p.author_username = freshProfile.username;
-        p.author_display_name = freshProfile.display_name;
+      const fresh = profileMap[p.author_id];
+      if (fresh) {
+        p.author_username = fresh.username;
+        p.author_display_name = fresh.display_name;
+        p.author_avatar_url = fresh.avatar_url;
+        p.author_avatar_color = fresh.avatar_color;
       }
     });
-  } catch (e) { /* non-critical */ }
+  } catch (e) { /* ignore */ }
 
   return posts;
 }
 
 async function getPost(id) {
-  const { data: post, error } = await _sb.from("posts").select("*").eq("id", id).single();
-  if (error) { console.error(error); return null; }
-
-  // Hide posts by banned users (Option F)
-  const bannedIds = await getBannedUserIds();
-  if (bannedIds.has(post.author_id)) return null;
-
-  // Compute live score from votes
-  const { data: votesData } = await _sb
-    .from("votes")
-    .select("vote_type")
-    .eq("post_id", id);
-
+  const { data, error } = await _sb.from("posts").select("*").eq("id", id).maybeSingle();
+  if (error || !data) return null;
+  
+  // Fetch author profile for avatar
+  try {
+    const { data: profile } = await _sb.from("profiles")
+      .select("username, display_name, avatar_url, avatar_color")
+      .eq("id", data.author_id)
+      .single();
+    if (profile) {
+      data.author_username = profile.username;
+      data.author_display_name = profile.display_name;
+      data.author_avatar_url = profile.avatar_url;
+      data.author_avatar_color = profile.avatar_color;
+    }
+  } catch (e) { /* ignore */ }
+  
+  // Fetch votes
+  const { data: votes } = await _sb.from("votes").select("vote_type").eq("post_id", id);
   let score = 0;
-  (votesData || []).forEach(function(v) {
-    score += (v.vote_type === "agree" ? 1 : -1);
-  });
-  post.votes = score;
-  post.live_score = score;
-
-  return post;
+  (votes || []).forEach(v => { score += (v.vote_type === "agree" ? 1 : -1); });
+  data.votes = score;
+  
+  return data;
 }
 
 async function addPost(info) {
@@ -692,15 +684,40 @@ async function getUserProfileByName(username) {
 }
 
 async function getUserPosts(userId) {
-  const { data, error } = await _sb
-    .from("posts")
+  const { data: posts, error } = await _sb.from("posts")
     .select("*")
     .eq("author_id", userId)
     .order("created_at", { ascending: false });
-  if (error) { console.error(error); return []; }
-  const bannedIds = await getBannedUserIds();
-  if (bannedIds.has(userId)) return [];
-  return data || [];
+  if (error || !posts) return [];
+
+  const postIds = posts.map(p => p.id);
+  if (postIds.length) {
+    const { data: votes } = await _sb.from("votes").select("post_id, vote_type").in("post_id", postIds);
+    const scores = {};
+    (votes || []).forEach(v => {
+      if (!scores[v.post_id]) scores[v.post_id] = 0;
+      scores[v.post_id] += (v.vote_type === "agree" ? 1 : -1);
+    });
+    posts.forEach(p => { p.votes = scores[p.id] || 0; });
+  }
+
+  if (posts.length) {
+    const authorIds = [...new Set(posts.map(p => p.author_id))];
+    const { data: profiles } = await _sb.from("profiles").select("id, username, display_name, avatar_url, avatar_color").in("id", authorIds);
+    const profileMap = {};
+    (profiles || []).forEach(p => { profileMap[p.id] = p; });
+    posts.forEach(p => {
+      const fresh = profileMap[p.author_id];
+      if (fresh) {
+        p.author_username = fresh.username;
+        p.author_display_name = fresh.display_name;
+        p.author_avatar_url = fresh.avatar_url;
+        p.author_avatar_color = fresh.avatar_color;
+      }
+    });
+  }
+
+  return posts;
 }
 
 async function getUserComments(userId) {
@@ -842,10 +859,9 @@ async function getAllCommentsFlat(postId) {
   const comments = data || [];
 
   if (comments.length) {
-    // 1. Get unique author IDs from the comments
     const authorIds = [...new Set(comments.map(c => c.author_id))];
     
-    // 2. Fetch their current profiles from the database
+    // FETCH AVATAR DATA
     const { data: profiles } = await _sb.from("profiles")
       .select("id, username, display_name, avatar_url, avatar_color")
       .in("id", authorIds);
@@ -853,16 +869,16 @@ async function getAllCommentsFlat(postId) {
     const profileMap = {};
     (profiles || []).forEach(p => { profileMap[p.id] = p; });
 
-    // 3. Overwrite the old username/display_name with the fresh one
     comments.forEach(c => {
-      const freshProfile = profileMap[c.author_id];
-      if (freshProfile) {
-        c.author_username = freshProfile.username;
-        c.author_display_name = freshProfile.display_name;
+      const fresh = profileMap[c.author_id];
+      if (fresh) {
+        c.author_username = fresh.username;
+        c.author_display_name = fresh.display_name;
+        c.author_avatar_url = fresh.avatar_url;
+        c.author_avatar_color = fresh.avatar_color;
       }
     });
 
-    // 4. Fetch votes for these comments to get counts
     const commentIds = comments.map(c => c.id);
     const { data: votes } = await _sb.from("comment_votes")
       .select("comment_id, vote_type")
