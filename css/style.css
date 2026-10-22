@@ -3766,3 +3766,182 @@ button.comment-vote-btn.voted-dislike svg {
     width: 100%;
   }
 }
+
+
+/* FB Style Layout */
+.post-card.fb-style {
+  display: flex; flex-direction: column; background: #fff; border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.1); margin-bottom: 16px; border: 1px solid #e4e6eb;
+  padding: 0; cursor: pointer;
+}
+.fb-post-header { display: flex; align-items: center; padding: 12px 16px; }
+.fb-post-header-info { display: flex; flex-direction: column; margin-left: 10px; }
+.fb-post-author { font-weight: 600; font-size: 15px; color: #050505; text-decoration: none; }
+.fb-post-meta { font-size: 13px; color: #65676B; display: flex; align-items: center; gap: 4px; }
+.fb-post-content { padding: 4px 16px 16px 16px; font-size: 15px; color: #050505; line-height: 1.4; }
+.fb-post-title { font-weight: 600; font-size: 17px; margin-bottom: 8px; }
+.fb-post-image { width: 100%; max-height: 500px; object-fit: cover; border-top: 1px solid #e4e6eb; border-bottom: 1px solid #e4e6eb; }
+.fb-post-actions { display: flex; justify-content: space-around; align-items: center; padding: 8px 16px; }
+.fb-action-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #65676B; cursor: pointer; transition: background 0.2s; }
+.fb-action-btn:hover { background: #f0f2f5; }
+.fb-action-btn.voted-like { color: #1877F2; }
+.fb-action-btn.voted-dislike { color: #E74C3C; }
+
+/* FB Comments */
+.comment { background: #f0f2f5; border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; border: none; }
+.comment-children { margin-left: 20px; padding-left: 15px; border-left: 2px solid #e4e6eb; margin-top: 10px; }
+.comment-form textarea { border-radius: 20px; background: #f0f2f5; padding: 12px 16px; border: 1px solid transparent; }
+.comment-form textarea:focus { background: #fff; border-color: #1877F2; }
+
+/* FB Profile */
+.profile-header { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); overflow: hidden; margin-bottom: 24px; border: 1px solid #e4e6eb; display: flex; flex-direction: column; }
+.profile-cover { height: 120px; background: linear-gradient(135deg, #0057B8 0%, #00A651 100%); width: 100%; }
+.profile-avatar-wrap { margin-top: -50px; padding: 0 24px; display: flex; justify-content: center; align-items: flex-end; }
+.profile-avatar-wrap .avatar-lg { width: 100px; height: 100px; border: 4px solid #fff; border-radius: 50%; font-size: 40px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.profile-info-bottom { padding: 12px 24px 24px 24px; text-align: center; }
+.profile-stats-row { display: flex; justify-content: center; gap: 20px; font-size: 14px; color: #65676B; font-weight: 600; margin-bottom: 16px; width: 100%; }
+.profile-tabs { display: flex; border-bottom: 1px solid #e4e6eb; padding: 0 24px; background: #fff; border-radius: 8px 8px 0 0; margin-bottom: 20px; }
+.profile-tab { padding: 16px; background: transparent; border: none; border-bottom: 3px solid transparent; font-weight: 600; font-size: 15px; color: #65676B; cursor: pointer; }
+.profile-tab.active { color: #0057B8; border-bottom-color: #0057B8; }
+
+
+/* FB Profile Layout */
+.profile-header {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  overflow: hidden;
+  margin-bottom: 24px;
+  border: 1px solid #e4e6eb;
+  display: flex;
+  flex-direction: column;
+}
+.profile-cover {
+  height: 160px;
+  background: linear-gradient(135deg, #0057B8 0%, #00A651 100%);
+  width: 100%;
+}
+.profile-avatar-wrap {
+  margin-top: -60px;
+  padding: 0 24px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+.profile-avatar-wrap .avatar-lg {
+  width: 120px;
+  height: 120px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  font-size: 48px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.profile-info-bottom {
+  padding: 12px 24px 24px 24px;
+  text-align: center;
+}
+.profile-info-bottom h1 {
+  font-size: 28px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  color: #050505;
+}
+.profile-username {
+  font-size: 16px;
+  color: #65676B;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.profile-stats-row {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  font-size: 14px;
+  color: #65676B;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.profile-stats-row span { cursor: pointer; }
+.profile-stats-row span:hover { text-decoration: underline; }
+.profile-bio {
+  font-size: 15px;
+  color: #050505;
+  line-height: 1.5;
+  margin-bottom: 20px;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.profile-tabs {
+  display: flex;
+  border-bottom: 1px solid #e4e6eb;
+  padding: 0 24px;
+  background: #fff;
+  border-radius: 8px 8px 0 0;
+  margin-bottom: 20px;
+}
+.profile-tab {
+  padding: 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  font-weight: 600;
+  font-size: 15px;
+  color: #65676B;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.profile-tab:hover { background: #f0f2f5; border-radius: 8px 8px 0 0; }
+.profile-tab.active {
+  color: #0057B8;
+  border-bottom-color: #0057B8;
+  border-radius: 0;
+}
+@media (max-width: 720px) {
+  .profile-cover { height: 120px; }
+  .profile-avatar-wrap { margin-top: -45px; padding: 0 16px; }
+  .profile-avatar-wrap .avatar-lg { width: 90px; height: 90px; font-size: 36px; }
+  .profile-info-bottom { padding: 10px 16px 20px 16px; }
+  .profile-info-bottom h1 { font-size: 22px; }
+  .profile-tabs { padding: 0 10px; }
+  .profile-tab { padding: 12px 10px; font-size: 14px; }
+}
+
+
+/* Save Button */
+.fb-post-header {
+  justify-content: space-between !important;
+}
+.fb-post-header-left {
+  display: flex;
+  align-items: center;
+}
+.save-btn {
+  background: transparent;
+  border: none;
+  color: #65676B;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+.save-btn:hover {
+  background: #f0f2f5;
+}
+.save-btn.saved {
+  color: #0057B8;
+}
+.save-btn.saved svg {
+  fill: #0057B8;
+  stroke: #0057B8;
+}
+.save-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}

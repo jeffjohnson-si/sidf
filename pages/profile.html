@@ -86,16 +86,13 @@
     async function renderProfileHeader() {
       const bio = currentProfile.bio && currentProfile.bio.trim();
       const bioHTML = bio
-        ? '<p class="profile-bio">' + parseMarkdown(bio) + '</p>'
-        : (isOwnProfile ? '<p class="profile-bio empty">No bio yet —click Edit Profile to add one.</p>' : '');
+        ? '<p class="profile-bio">' + (typeof parseMarkdown === "function" ? parseMarkdown(bio) : escapeHTML(bio)) + '</p>'
+        : (isOwnProfile ? '<p class="profile-bio empty" style="color:#888;font-style:italic;">No bio yet — click Edit Profile to add one.</p>' : '');
 
       const editBtn = isOwnProfile
-        ? '<button class="btn btn-primary" id="editProfileBtn">Edit Profile</button>'
-        : '<button class="btn btn-primary" id="followBtn">Follow</button>';
+        ? '<button class="btn btn-primary" id="editProfileBtn" style="width: 100%; max-width: 200px;">Edit Profile</button>'
+        : '<button class="btn btn-primary" id="followBtn" style="width: 100%; max-width: 200px;">Follow</button>';
 
-      const joinedDate = new Date(currentProfile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" });
-
-      // Fetch follower counts
       let followerCount = 0;
       let followingCount = 0;
       try {
@@ -105,31 +102,33 @@
         followingCount = f2 || 0;
       } catch (e) { /* ignore */ }
 
-      const statsHTML = '<p class="profile-stats">' +
-        '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')">' + followerCount + ' followers</span> &middot; ' +
-        '<span style="cursor:pointer; color:#0057B8; font-weight:bold; text-decoration:underline;" onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')">' + followingCount + ' following</span>' +
-      '</p>';
-
       const bannedBanner = currentProfile.banned
-        ? '<div class="profile-banned-banner">' +
-            '<strong>🚫 This account is banned.</strong> ' +
-            'It has been suspended for violating SIDF community guidelines.' +
+        ? '<div class="profile-banned-banner" style="margin: 16px 24px;">' +
+            '<strong>🚫 This account is banned.</strong> It has been suspended for violating SIDF community guidelines.' +
           '</div>'
         : '';
 
       const header = document.createElement("div");
       header.className = "profile-header";
+      
+      const avatarHtml = renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url);
+      const displayName = (currentProfile.display_name || "").trim() || "u/" + currentProfile.username;
+      const showUsername = (currentProfile.display_name || "").trim() ? '<div class="profile-username">@' + escapeHTML(currentProfile.username) + '</div>' : '';
+
       header.innerHTML =
+        '<div class="profile-cover"></div>' +
         bannedBanner +
-        renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) +
-        '<div class="profile-header-info">' +
-          '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "@" + currentProfile.username) + '</h1>' +
-          ((currentProfile.display_name || "").trim() ? '<p class="profile-username">@' + escapeHTML(currentProfile.username) + '</p>' : '') +
-          '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
-          statsHTML +
+        '<div class="profile-avatar-wrap">' + avatarHtml + '</div>' +
+        '<div class="profile-info-bottom">' +
+          '<h1>' + escapeHTML(displayName) + '</h1>' +
+          showUsername +
+          '<div class="profile-stats-row">' +
+            '<span onclick="showFollowList(\'' + currentProfile.id + '\', \'followers\', \'' + escapeHTML(currentProfile.username) + '\')"><strong>' + followerCount + '</strong> Followers</span>' +
+            '<span onclick="showFollowList(\'' + currentProfile.id + '\', \'following\', \'' + escapeHTML(currentProfile.username) + '\')"><strong>' + followingCount + '</strong> Following</span>' +
+          '</div>' +
           bioHTML +
-        '</div>' +
-        '<div class="profile-actions">' + editBtn + '</div>';
+          '<div style="display: flex; justify-content: center; margin-top: 16px;">' + editBtn + '</div>' +
+        '</div>';
 
       container.innerHTML = "";
       container.appendChild(header);
@@ -137,12 +136,8 @@
       // Tabs
       const tabs = document.createElement("div");
       tabs.className = "profile-tabs";
-      const savedTabHTML = isOwnProfile
-        ? '<button class="profile-tab" data-tab="saved">Saved</button>'
-        : '';
-      tabs.innerHTML =
-        '<button class="profile-tab active" data-tab="posts">Posts</button>' +
-        savedTabHTML;
+      const savedTabHTML = isOwnProfile ? '<button class="profile-tab" data-tab="saved">Saved</button>' : '';
+      tabs.innerHTML = '<button class="profile-tab active" data-tab="posts">Posts</button>' + savedTabHTML;
       container.appendChild(tabs);
 
       // Content area
@@ -166,6 +161,8 @@
           return await buildSimplePostCard(p, myVotes[p.id]);
         }));
         content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
+        if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
+        
       } else if (tab === "saved") {
         const posts = await getMySavedPosts();
         if (!posts.length) {
@@ -177,30 +174,62 @@
           return await buildSimplePostCard(p, myVotes[p.id]);
         }));
         content.innerHTML = '<div class="post-list">' + cards.join("") + '</div>';
+        if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
       }
     }
 
     async function buildSimplePostCard(post, myVote) {
       const cat = CATEGORIES[post.category] || { title: post.category };
       const score = post.votes || 0;
-      let scoreClass = "vote-neutral";
-      let scoreLabel = "0";
-      if (score > 0) { scoreClass = "vote-positive"; scoreLabel = "+" + score; }
-      else if (score < 0) { scoreClass = "vote-negative"; scoreLabel = "" + score; }
+      let scoreClass = "";
+      if (score > 0) scoreClass = "voted-like";
+      else if (score < 0) scoreClass = "voted-dislike";
+      if (myVote === "agree") scoreClass = "voted-like";
+      if (myVote === "disagree") scoreClass = "voted-dislike";
 
-      const catIconSvg = (Icons && Icons[post.category]) ? Icons[post.category] : "";
-      const iconClock = (Icons && Icons.clock) ? Icons.clock : "";
+      const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
+      
+      let imageHTML = post.image_url ? '<img src="' + post.image_url + '" class="fb-post-image" alt="Post image">' : "";
+      let contentPreview = "";
+      if (post.content && post.content.trim()) {
+        const plain = post.content.replace(/[#*_>\\-]/g, "").trim();
+        contentPreview = '<div class="fb-post-content">' + escapeHTML(plain.substring(0, 300)) + (plain.length > 300 ? '... <span style="color:#1877F2;font-weight:600;">See more</span>' : '') + '</div>';
+      }
 
-      return '<div class="post-card" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
-        '<div class="post-vote-col">' +
-          '<div class="post-score ' + scoreClass + '">' + scoreLabel + '</div>' +
+      return '<div class="post-card fb-style" onclick="window.location.href=\'post.html?id=' + post.id + '\'">' +
+        '<div class="fb-post-header">' +
+      '<div class="fb-post-header-left">' +
+        '<a href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' + avatar + '</a>' +
+        '<div class="fb-post-header-info">' +
+          '<a href="profile.html?u=' + encodeURIComponent(post.author_username) + '" class="fb-post-author" onclick="event.stopPropagation();">' + escapeHTML(post.author_username) + '</a>' +
+          '<span class="fb-post-meta">' + timeAgo(post.created_at) + ' · r/' + cat.title + '</span>' +
         '</div>' +
-        '<div class="post-content">' +
-          '<span class="post-category">' + catIconSvg + ' r/' + cat.title + '</span>' +
-          '<h4>' + escapeHTML(post.title) + '</h4>' +
-          '<p class="post-meta">' +
-            '<span>' + iconClock + ' ' + timeAgo(post.created_at) + '</span>' +
-          '</p>' +
+      '</div>' +
+      '<button class="save-btn" id="save-btn-' + post.id + '" data-post-id="' + post.id + '" onclick="event.stopPropagation(); savePost(\'' + post.id + '\', this)">' +
+        '<svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>' +
+      '</button>' +
+    '</div>' +
+        
+        '<div style="padding: 0 16px 12px 16px;">' +
+          '<div class="fb-post-title">' + escapeHTML(post.title) + '</div>' +
+          contentPreview +
+        '</div>' +
+        
+        imageHTML +
+        
+        '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
+          '<button class="fb-action-btn ' + scoreClass + '" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+          '</button>' +
+          '<button class="fb-action-btn ' + (myVote === 'disagree' ? 'voted-dislike' : '') + '" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
+          '</button>' +
+          '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
+            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +
+          '</button>' +
+          '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); showShareModal(\'' + post.id + '\', \'' + escapeHTML(post.title).replace(/'/g, "\\'") + '\')">' +
+            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>' +
+          '</button>' +
         '</div>' +
       '</div>';
     }

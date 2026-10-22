@@ -332,75 +332,59 @@ function timeAgo(ts) {
 }
 
 async function renderPostCard(post, commentCount, myVote, followedIds) {
+  const score = post.votes || 0;
+  let scoreClass = "";
+  let scoreLabel = "Vote";
+  if (score > 0) { scoreClass = "voted-like"; scoreLabel = "Agreed (" + formatNumber(score) + ")"; }
+  else if (score < 0) { scoreClass = "voted-dislike"; scoreLabel = "Disagreed (" + formatNumber(score) + ")"; }
+
+  if (myVote === "agree") scoreClass = "voted-like";
+  if (myVote === "disagree") scoreClass = "voted-dislike";
+
   const cat = CATEGORIES[post.category] || { title: post.category };
-  const count = (commentCount !== undefined) ? commentCount : 0;
-  const score = (post.live_score !== undefined && post.live_score !== null) ? post.live_score : (post.votes || 0);
-
-  let scoreClass = "vote-neutral";
-  let scoreLabel = "0";
-  if (score > 0) { scoreClass = "vote-positive"; scoreLabel = "+" + score; }
-  else if (score < 0) { scoreClass = "vote-negative"; scoreLabel = "" + score; }
-
-  let voteBtnLabel = "Vote";
-  let voteBtnClass = "vote-btn-new";
-  if (myVote === "agree") { voteBtnLabel = "Agreed"; voteBtnClass += " voted-agree"; }
-  else if (myVote === "disagree") { voteBtnLabel = "Disagreed"; voteBtnClass += " voted-disagree"; }
-
-  // FAST CHECK - No database calls here!
-  const isAuthor = window.currentUserCache && post.author_id === window.currentUserCache.id;
-
-  const deleteBtn = isAuthor
-    ? '<button class="delete-btn" title="Delete post" onclick="handleDeletePost(\'' + post.id + '\', event)">Delete</button>'
-    : '';
-  const editBtn = isAuthor
-    ? '<button class="edit-btn" title="Edit post" onclick="event.stopPropagation(); event.preventDefault(); openEditModal(\'' + post.id + '\')">Edit</button>'
-    : '';
-
-  const avatarHTML = renderAvatar(post.author_username, "sm", null, getCachedAvatarUrl(post.author_username));
-
-  let followBtnHTML = "";
-  if (followedIds && followedIds.has(post.author_id)) {
-    followBtnHTML = '<button class="feed-follow-btn following" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">Following</button>';
-  } else if (followedIds && window.currentUserCache && post.author_id !== window.currentUserCache.id) {
-    followBtnHTML = '<button class="feed-follow-btn" onclick="toggleFeedFollow(event, \'' + post.author_id + '\', this)">+ Follow</button>';
+  const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
+  
+  let imageHTML = post.image_url ? '<img src="' + post.image_url + '" class="fb-post-image" alt="Post image">' : "";
+  let contentPreview = "";
+  if (post.content && post.content.trim()) {
+    const plain = post.content.replace(/[#*_>\\-]/g, "").trim();
+    contentPreview = '<div class="fb-post-content">' + escapeHTML(plain.substring(0, 300)) + (plain.length > 300 ? '... <span style="color:#1877F2;font-weight:600;">See more</span>' : '') + '</div>';
   }
 
-  return '<div class="post-card" data-post-id="' + post.id + '">' +
-    '<div class="post-vote-col">' +
-      '<button class="' + voteBtnClass + '" onclick="event.stopPropagation(); openVotePopup(\'' + post.id + '\', \'' + (myVote || "") + '\', this)">' +
-        Icons.vote + '<span>' + voteBtnLabel + '</span>' +
-      '</button>' +
-      '<div class="post-score ' + scoreClass + '">' + formatNumber(scoreLabel) + '</div>' +
-    '</div>' +
-    '<div class="post-content" onclick="window.location.href=\'post.html?id=' + post.id + '\'" style="cursor:pointer;">' +
-      '<div class="post-header">' +
-        categoryBadge(post.category) +
-        '<div class="post-header-actions">' +
-          buildSaveButton(post.id) +
-          editBtn +
-          deleteBtn +
-          buildReportButton("post", post.id) +
+  return '<div class="post-card fb-style" onclick="window.location.href=\'post.html?id=' + post.id + '\'">' +
+    '<div class="fb-post-header">' +
+      '<div class="fb-post-header-left">' +
+        '<a href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' + avatar + '</a>' +
+        '<div class="fb-post-header-info">' +
+          '<a href="profile.html?u=' + encodeURIComponent(post.author_username) + '" class="fb-post-author" onclick="event.stopPropagation();">' + escapeHTML(post.author_username) + '</a>' +
+          '<span class="fb-post-meta">' + timeAgo(post.created_at) + ' · r/' + cat.title + '</span>' +
         '</div>' +
       '</div>' +
-      '<h4>' + escapeHTML(post.title) + '</h4>' +
-      (post.content ? 
-        '<div class="post-content-wrap">' +
-          '<p class="post-content-preview">' + escapeHTML(post.content.slice(0, 150)) + (post.content.length > 150 ? '…' : '') + '</p>' +
-          (post.content.length > 150 ? 
-            '<div class="post-content-full" style="display:none;">' + escapeHTML(post.content) + '</div>' +
-            '<button class="read-more-btn" onclick="toggleReadMore(event, this)">Read more</button>' 
-          : '') +
-        '</div>' 
-      : '') +
-      (post.image_url ? '<div class="post-image-wrap" onclick="event.stopPropagation(); openLightbox(\'' + post.image_url + '\')"><img class="post-image" src="' + post.image_url + '" alt="" loading="lazy"></div>' : '') +
-      '<p class="post-meta">' +
-        '<a class="post-author-chip" href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' +
-          avatarHTML + '<span>' + escapeHTML(getAuthorDisplayName(post)) + '</span>' + followBtnHTML +
-        '</a>' +
-        '<span>' + Icons.clock + ' ' + timeAgo(post.created_at) + '</span>' +
-        '<span>' + Icons.comment + ' ' + count + ' comment' + (count === 1 ? '' : 's') + '</span>' +
-        '<span>' + Icons.user + ' ' + formatViewCount(post.views || 0) + ' view' + ((post.views || 0) === 1 ? '' : 's') + '</span>' +
-      '</p>' +
+      '<button class="save-btn" id="save-btn-' + post.id + '" data-post-id="' + post.id + '" onclick="event.stopPropagation(); savePost(\'' + post.id + '\', this)">' +
+        '<svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>' +
+      '</button>' +
+    '</div>' +
+    
+    '<div style="padding: 0 16px 12px 16px;">' +
+      '<div class="fb-post-title">' + escapeHTML(post.title) + '</div>' +
+      contentPreview +
+    '</div>' +
+    
+    imageHTML +
+    
+    '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
+      '<button class="fb-action-btn ' + scoreClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+      '</button>' +
+      '<button class="fb-action-btn ' + (myVote === 'disagree' ? 'voted-dislike' : '') + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
+      '</button>' +
+      '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +
+      '</button>' +
+      '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); showShareModal(\'' + post.id + '\', \'' + escapeHTML(post.title).replace(/'/g, "\\'") + '\')">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>' +
+      '</button>' +
     '</div>' +
   '</div>';
 }
@@ -3204,3 +3188,151 @@ function formatNumber(num) {
   return n.toString();
 }
 window.formatNumber = formatNumber;
+
+
+function showShareModal(postId, postTitle) {
+  const existing = document.getElementById("shareModal");
+  if (existing) existing.remove();
+  const url = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, "") + "/post.html?id=" + postId;
+  const encodedUrl = encodeURIComponent(url);
+  const encodedText = encodeURIComponent("Check out this post on SIDF: " + postTitle);
+  const fbShare = "https://www.facebook.com/sharer/sharer.php?u=" + encodedUrl;
+  const twShare = "https://twitter.com/intent/tweet?text=" + encodedText + "&url=" + encodedUrl;
+  const waShare = "https://api.whatsapp.com/send?text=" + encodedText + "%20" + encodedUrl;
+  
+  const modal = document.createElement("div");
+  modal.id = "shareModal"; modal.className = "modal-overlay";
+  modal.innerHTML = `<div class="modal-content" style="max-width: 450px; padding: 24px;">
+      <div class="modal-header" style="padding: 0 0 16px 0; border-bottom: 1px solid #e4e6eb; margin-bottom: 16px;">
+        <h3 style="margin: 0; font-size: 20px; color: #050505;">Share Post</h3>
+        <button class="modal-close" id="closeShareModal" style="font-size: 24px; color: #65676B;">&times;</button>
+      </div>
+      <div style="margin-bottom: 24px;">
+        <p style="font-weight: 600; margin-bottom: 12px; color: #050505;">Copy Link</p>
+        <button id="copyLinkBtn" class="btn btn-outline" style="width: 100%; padding: 10px;">Copy Link to Clipboard</button>
+      </div>
+      <div style="margin-bottom: 24px;">
+        <p style="font-weight: 600; margin-bottom: 12px; color: #050505;">Share to Social Media</p>
+        <div style="display: flex; gap: 20px; justify-content: center;">
+          <a href="${fbShare}" target="_blank" style="display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:50%; background:#1877F2; color:white;"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a>
+          <a href="${twShare}" target="_blank" style="display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:50%; background:#000000; color:white;"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+          <a href="${waShare}" target="_blank" style="display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:50%; background:#25D366; color:white;"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></a>
+        </div>
+      </div>
+      <div>
+        <p style="font-weight: 600; margin-bottom: 8px; color: #050505;">Share to SIDF</p>
+        <textarea id="shareCaption" placeholder="Write a caption (optional)..." style="width: 100%; padding: 12px; border: 1px solid #ccd0d5; border-radius: 8px; font-family: inherit; font-size: 14px; resize: vertical; min-height: 80px; margin-bottom: 12px;"></textarea>
+        <button id="shareToSidfBtn" class="btn btn-primary" style="width: 100%; padding: 10px;">Share to SIDF</button>
+      </div>
+  </div>`;
+  document.body.appendChild(modal);
+  document.getElementById("closeShareModal").onclick = function() { modal.remove(); };
+  document.getElementById("copyLinkBtn").onclick = async function() {
+    try { await navigator.clipboard.writeText(url); if (typeof showToast === "function") showToast("Link copied!", "success"); else alert("Link copied!"); modal.remove(); } 
+    catch (err) { prompt("Copy this link:", url); }
+  };
+  document.getElementById("shareToSidfBtn").onclick = async function() {
+    const caption = document.getElementById("shareCaption").value.trim();
+    this.textContent = "Sharing..."; this.disabled = true;
+    const user = await getUserProfile();
+    if (!user) { window.location.href = "login.html"; return; }
+    const newPost = await addPost({ category: "share", title: caption || "Shared a post: " + postTitle, content: "Shared from post.html?id=" + postId, author_id: user.id, author_username: user.username, image_url: null });
+    if (newPost) {
+      if (typeof showToast === "function") showToast("Shared to profile!", "success");
+      modal.remove(); if (window.location.pathname.includes("home.html")) window.location.reload(); else window.location.href = "home.html";
+    } else { alert("Failed."); this.textContent = "Share to SIDF"; this.disabled = false; }
+  };
+  modal.addEventListener("click", function(e) { if (e.target === modal) modal.remove(); });
+}
+window.showShareModal = showShareModal;
+
+function sharePost(postId, postTitle) { if (typeof showShareModal === "function") { showShareModal(postId, postTitle); } }
+window.sharePost = sharePost;
+
+
+/* =========================================================
+   CLEAN SAVE POST OVERRIDE (Fixes 409 Conflict)
+   ========================================================= */
+
+window.savePost = savePost;
+
+// Hydrate save buttons on load
+async function hydrateSaveButtons() {
+  const btns = document.querySelectorAll('.save-btn[data-post-id]');
+  if (!btns.length) return;
+  const user = await getCurrentUser();
+  if (!user) return;
+  
+  const postIds = Array.from(btns).map(b => b.dataset.postId);
+  const { data: saves } = await _sb.from("saves").select("post_id").eq("user_id", user.id).in("post_id", postIds);
+  const savedSet = new Set((saves || []).map(s => s.post_id));
+  
+  btns.forEach(btn => {
+    if (savedSet.has(btn.dataset.postId)) {
+      btn.classList.add("saved");
+    } else {
+      btn.classList.remove("saved");
+    }
+  });
+}
+window.hydrateSaveButtons = hydrateSaveButtons;
+
+// Call it after the feed renders
+setTimeout(hydrateSaveButtons, 500);
+
+/* =========================================================
+   FINAL SAVE POST LOGIC (Table: saves)
+   ========================================================= */
+async function savePost(postId, btnElement) {
+  if (!postId) return;
+  try {
+    const user = await getCurrentUser();
+    if (!user) { window.location.href = "login.html"; return; }
+    
+    // Check if it's already saved
+    const { data: existing } = await _sb.from("saves")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("post_id", postId)
+      .maybeSingle();
+
+    if (existing) {
+      // It's saved, so unsave it
+      const { error } = await _sb.from("saves").delete().eq("user_id", user.id).eq("post_id", postId);
+      if (error) throw error;
+      if (btnElement) btnElement.classList.remove("saved");
+      if (typeof showToast === "function") showToast("Post removed from saved", "info");
+    } else {
+      // Not saved, so save it
+      const { error } = await _sb.from("saves").insert({ user_id: user.id, post_id: postId });
+      if (error) throw error;
+      if (btnElement) btnElement.classList.add("saved");
+      if (typeof showToast === "function") showToast("Post saved!", "success");
+    }
+  } catch (e) { 
+    console.error("Save post failed:", e); 
+  }
+}
+window.savePost = savePost;
+
+// Hydrate save buttons on load
+async function hydrateSaveButtons() {
+  const btns = document.querySelectorAll('.save-btn[data-post-id]');
+  if (!btns.length) return;
+  const user = await getCurrentUser();
+  if (!user) return;
+  
+  const postIds = Array.from(btns).map(b => b.dataset.postId);
+  const { data: savesData } = await _sb.from("saves").select("post_id").eq("user_id", user.id).in("post_id", postIds);
+  const savedSet = new Set((savesData || []).map(s => s.post_id));
+  
+  btns.forEach(btn => {
+    if (savedSet.has(btn.dataset.postId)) {
+      btn.classList.add("saved");
+    } else {
+      btn.classList.remove("saved");
+    }
+  });
+}
+window.hydrateSaveButtons = hydrateSaveButtons;
+setTimeout(hydrateSaveButtons, 500);
