@@ -169,46 +169,7 @@ async function getMyVotes() {
   return map;
 }
 
-async function castVote(postId, voteType) {
-  const user = await getCurrentUser();
-  if (!user) { window.location.href = "login.html"; return null; }
 
-  const { data: post } = await _sb.from("posts").select("votes").eq("id", postId).single();
-  if (!post) return null;
-
-  const { data: existing } = await _sb.from("votes")
-    .select("*").eq("post_id", postId).eq("user_id", user.id).maybeSingle();
-
-  let delta = 0;
-
-  if (!existing) {
-    await _sb.from("votes").insert({ post_id: postId, user_id: user.id, vote_type: voteType });
-    delta = voteType === "agree" ? 1 : -1;
-
-    try {
-      const { data: postAuthor } = await _sb.from("posts").select("author_id, title").eq("id", postId).single();
-      if (postAuthor && postAuthor.author_id && postAuthor.author_id !== user.id) {
-        const myProfile = await getUserProfile();
-        const myUsername = (myProfile && myProfile.username) || (user.email ? user.email.split("@")[0] : "someone");
-        const emoji = voteType === "agree" ? "👍" : "👎";
-        const verb = voteType === "agree" ? "Agreed on" : "Disagreed on";
-        await createNotification({
-          userId: postAuthor.author_id, actorId: user.id, actorUsername: myUsername,
-          type: "vote", postId: postId, commentId: null,
-          preview: emoji + " " + verb + " your post: " + (postAuthor.title || "").slice(0, 80)
-        });
-      }
-    } catch (e) { console.warn("Vote notification failed:", e); }
-  } else if (existing.vote_type === voteType) {
-    await _sb.from("votes").delete().eq("id", existing.id);
-    delta = voteType === "agree" ? -1 : 1;
-  } else {
-    await _sb.from("votes").update({ vote_type: voteType }).eq("id", existing.id);
-    delta = voteType === "agree" ? 2 : -2;
-  }
-
-  return post.votes + delta;
-}
 
 /* ---------- COMMENTS ---------- */
 async function getComments(postId) {
@@ -325,11 +286,13 @@ function timeAgo(ts) {
 
 async function renderPostCard(post, commentCount, myVote, followedIds) {
   const score = post.votes || 0;
-  let scoreClass = "";
-  if (score > 0) scoreClass = "voted-like";
-  else if (score < 0) scoreClass = "voted-dislike";
+  
+  // Correctly split the total score into likes and dislikes
+  let likes = 0;
+  let dislikes = 0;
+  if (score > 0) likes = score;
+  else if (score < 0) dislikes = Math.abs(score);
 
-  // Only apply the active class to the correct button
   let agreeClass = "";
   let disagreeClass = "";
   if (myVote === "agree") agreeClass = "voted-like";
@@ -367,11 +330,13 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
     imageHTML +
     
     '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
-      '<button class="fb-action-btn ' + agreeClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+      '<button class="fb-action-btn ' + agreeClass + '" id="vote-agree-' + post.id + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+        '<span id="like-count-' + post.id + '">' + formatNumber(likes) + '</span>' +
       '</button>' +
-      '<button class="fb-action-btn ' + disagreeClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+      '<button class="fb-action-btn ' + disagreeClass + '" id="vote-disagree-' + post.id + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
+        '<span id="dislike-count-' + post.id + '">' + formatNumber(dislikes) + '</span>' +
       '</button>' +
       '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +
@@ -2866,85 +2831,7 @@ window.currentUserCache = null;
    COMMENT VOTES (LIKE / DISLIKE)
    ========================================================= */
 
-async function castCommentVote(commentId, voteType, authorId, authorUsername, btnEl) {
-  const user = await getCurrentUser();
-  if (!user) { window.location.href = "login.html"; return; }
 
-  const likeBtn = document.getElementById("like-btn-" + commentId);
-  const dislikeBtn = document.getElementById("dislike-btn-" + commentId);
-  const likeEl = document.getElementById("like-count-" + commentId);
-  const dislikeEl = document.getElementById("dislike-count-" + commentId);
-
-  // --- 1. OPTIMISTIC UI UPDATE (Instant) ---
-  let isCurrentlyLiked = likeBtn && likeBtn.classList.contains("voted-like");
-  let isCurrentlyDisliked = dislikeBtn && dislikeBtn.classList.contains("voted-dislike");
-  
-  let currentLikes = parseInt(likeEl ? likeEl.textContent : 0);
-  let currentDislikes = parseInt(dislikeEl ? dislikeEl.textContent : 0);
-
-  // Reset classes
-  if (likeBtn) likeBtn.classList.remove("voted-like", "voted-dislike");
-  if (dislikeBtn) dislikeBtn.classList.remove("voted-like", "voted-dislike");
-
-  if (voteType === "like") {
-    if (isCurrentlyLiked) {
-      currentLikes = Math.max(0, currentLikes - 1); // Remove like
-    } else {
-      currentLikes++; // Add like
-      if (isCurrentlyDisliked) currentDislikes = Math.max(0, currentDislikes - 1); // Remove dislike
-      if (likeBtn) likeBtn.classList.add("voted-like");
-    }
-  } else if (voteType === "dislike") {
-    if (isCurrentlyDisliked) {
-      currentDislikes = Math.max(0, currentDislikes - 1); // Remove dislike
-    } else {
-      currentDislikes++; // Add dislike
-      if (isCurrentlyLiked) currentLikes = Math.max(0, currentLikes - 1); // Remove like
-      if (dislikeBtn) dislikeBtn.classList.add("voted-dislike");
-    }
-  }
-
-  if (likeEl) likeEl.textContent = currentLikes;
-  if (dislikeEl) dislikeEl.textContent = currentDislikes;
-
-  // --- 2. DATABASE UPDATE (Background) ---
-  try {
-    const { data: existing } = await _sb.from("comment_votes")
-      .select("*").eq("comment_id", commentId).eq("user_id", user.id).maybeSingle();
-
-    let isNewVote = false;
-
-    if (existing) {
-      if (existing.vote_type === voteType) {
-        await _sb.from("comment_votes").delete().eq("id", existing.id);
-      } else {
-        await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
-      }
-    } else {
-      await _sb.from("comment_votes").insert({
-        comment_id: commentId, user_id: user.id, vote_type: voteType
-      });
-      isNewVote = true;
-    }
-
-    // Send notification
-    if (isNewVote && authorId !== user.id) {
-      const myProfile = await getUserProfile();
-      const myUsername = (myProfile && myProfile.username) || "someone";
-            // Fetch the postId from the comment so the notification links correctly
-      const { data: commentData } = await _sb.from("comments").select("post_id").eq("id", commentId).single();
-      const actualPostId = commentData ? commentData.post_id : null;
-
-      await createNotification({
-        userId: authorId, actorId: user.id, actorUsername: myUsername,
-        type: "comment_vote", postId: actualPostId, commentId: commentId,
-        preview: voteType === "like" ? "liked your comment." : "disliked your comment."
-      });
-    }
-  } catch (err) {
-    console.warn("Failed to save vote to database:", err);
-  }
-}
 window.castCommentVote = castCommentVote;
 
 /* =========================================================
@@ -3303,34 +3190,43 @@ setTimeout(hydrateSaveButtons, 500);
    ========================================================= */
 async function savePost(postId, btnElement) {
   if (!postId) return;
+  
+  // 1. OPTIMISTIC UI UPDATE
+  const isSaved = btnElement && btnElement.classList.contains("saved");
+  if (btnElement) {
+    if (isSaved) btnElement.classList.remove("saved");
+    else btnElement.classList.add("saved");
+  }
+
+  // 2. SAVE TO DATABASE
   try {
     const user = await getCurrentUser();
     if (!user) { window.location.href = "login.html"; return; }
     
-    // Check if it's already saved
-    const { data: existing } = await _sb.from("saves")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("post_id", postId)
-      .maybeSingle();
+    const { data: existing } = await _sb.from("saves").select("*").eq("user_id", user.id).eq("post_id", postId).maybeSingle();
 
     if (existing) {
-      // It's saved, so unsave it
-      const { error } = await _sb.from("saves").delete().eq("user_id", user.id).eq("post_id", postId);
-      if (error) throw error;
+      // Unsave
+      await _sb.from("saves").delete().eq("user_id", user.id).eq("post_id", postId);
       if (btnElement) btnElement.classList.remove("saved");
       if (typeof showToast === "function") showToast("Post removed from saved", "info");
     } else {
-      // Not saved, so save it
-      const { error } = await _sb.from("saves").insert({ user_id: user.id, post_id: postId });
-      if (error) throw error;
+      // Save
+      await _sb.from("saves").insert({ user_id: user.id, post_id: postId });
       if (btnElement) btnElement.classList.add("saved");
       if (typeof showToast === "function") showToast("Post saved!", "success");
     }
   } catch (e) { 
     console.error("Save post failed:", e); 
+    // Revert UI on fail
+    if (btnElement) {
+      if (isSaved) btnElement.classList.add("saved");
+      else btnElement.classList.remove("saved");
+    }
   }
 }
+window.savePost = savePost;
+
 window.savePost = savePost;
 
 // Hydrate save buttons on load
@@ -3354,3 +3250,203 @@ async function hydrateSaveButtons() {
 }
 window.hydrateSaveButtons = hydrateSaveButtons;
 setTimeout(hydrateSaveButtons, 500);
+
+
+/* =========================================================
+   INSTANT OPTIMISTIC VOTING (Speed Upgrade)
+   ========================================================= */
+
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
+
+window.castVote = castVote;
+
+
+/* =========================================================
+   INSTANT COMMENT VOTING (Speed Upgrade)
+   ========================================================= */
+
+window.castCommentVote = castCommentVote;
+
+
+/* =========================================================
+   INSTANT COMMENT VOTE (0ms)
+   ========================================================= */
+
+window.castCommentVote = castCommentVote;
+
+
+/* =========================================================
+   ULTIMATE INSTANT VOTE (No Cache Blocking)
+   ========================================================= */
+
+window.castVote = castVote;
+
+
+/* =========================================================
+   TRULY INSTANT VOTE (UI First, DB Later)
+   ========================================================= */
+
+window.castVote = castVote;
+
+
+/* =========================================================
+   TRULY INSTANT COMMENT VOTE
+   ========================================================= */
+
+window.castCommentVote = castCommentVote;
+
+
+/* =========================================================
+   INSTANT COMMENT VOTE (Color + Count)
+   ========================================================= */
+function castCommentVote(commentId, voteType, authorId, authorUsername, btnElement) {
+  // 1. INSTANT UI UPDATE (Color + Count)
+  const likeBtn = document.getElementById("like-btn-" + commentId);
+  const dislikeBtn = document.getElementById("dislike-btn-" + commentId);
+  const likeCountEl = document.getElementById("like-count-" + commentId);
+  const dislikeCountEl = document.getElementById("dislike-count-" + commentId);
+
+  let currentLikes = parseInt(likeCountEl ? likeCountEl.textContent : "0") || 0;
+  let currentDislikes = parseInt(dislikeCountEl ? dislikeCountEl.textContent : "0") || 0;
+
+  const isLiked = likeBtn && likeBtn.classList.contains("voted-like");
+  const isDisliked = dislikeBtn && dislikeBtn.classList.contains("voted-dislike");
+
+  if (voteType === "like") {
+    if (isLiked) {
+      // Toggle OFF
+      if (likeBtn) likeBtn.classList.remove("voted-like");
+      currentLikes = Math.max(0, currentLikes - 1);
+    } else {
+      // Toggle ON
+      if (likeBtn) likeBtn.classList.add("voted-like");
+      if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
+      currentLikes++;
+      if (isDisliked) currentDislikes = Math.max(0, currentDislikes - 1);
+    }
+  } else if (voteType === "dislike") {
+    if (isDisliked) {
+      // Toggle OFF
+      if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
+      currentDislikes = Math.max(0, currentDislikes - 1);
+    } else {
+      // Toggle ON
+      if (dislikeBtn) dislikeBtn.classList.add("voted-dislike");
+      if (likeBtn) likeBtn.classList.remove("voted-like");
+      currentDislikes++;
+      if (isLiked) currentLikes = Math.max(0, currentLikes - 1);
+    }
+  }
+
+  // Update the DOM counts instantly
+  if (likeCountEl) likeCountEl.textContent = currentLikes;
+  if (dislikeCountEl) dislikeCountEl.textContent = currentDislikes;
+
+  // 2. SAVE IN BACKGROUND
+  (async function() {
+    try {
+      const user = await getCurrentUser();
+      if (!user) return;
+      
+      const { data: existing } = await _sb.from("comment_votes").select("*").eq("user_id", user.id).eq("comment_id", commentId).maybeSingle();
+
+      if (existing) {
+        if (existing.vote_type === voteType) {
+          await _sb.from("comment_votes").delete().eq("id", existing.id);
+        } else {
+          await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
+        }
+      } else {
+        await _sb.from("comment_votes").insert({ user_id: user.id, comment_id: commentId, vote_type: voteType });
+      }
+    } catch (e) {
+      console.error("Background comment vote failed:", e);
+    }
+  })();
+}
+window.castCommentVote = castCommentVote;
+
+
+/* =========================================================
+   INSTANT POST VOTE (Color + Count)
+   ========================================================= */
+function castVote(postId, voteType, authorId, authorUsername, btnElement) {
+  const agreeBtn = document.getElementById("vote-agree-" + postId);
+  const disagreeBtn = document.getElementById("vote-disagree-" + postId);
+  
+  const likeCountEl = document.getElementById("like-count-" + postId);
+  const dislikeCountEl = document.getElementById("dislike-count-" + postId);
+
+  let currentLikes = parseInt(likeCountEl ? likeCountEl.textContent : "0") || 0;
+  let currentDislikes = parseInt(dislikeCountEl ? dislikeCountEl.textContent : "0") || 0;
+
+  const isAgreed = agreeBtn && agreeBtn.classList.contains("voted-like");
+  const isDisagreed = disagreeBtn && disagreeBtn.classList.contains("voted-dislike");
+
+  // 1. INSTANT LOGIC
+  if (voteType === "agree") {
+    if (isAgreed) {
+      // Remove Agree
+      if (agreeBtn) agreeBtn.classList.remove("voted-like");
+      currentLikes = Math.max(0, currentLikes - 1);
+    } else {
+      // Add Agree, Remove Disagree
+      if (agreeBtn) agreeBtn.classList.add("voted-like");
+      if (disagreeBtn) disagreeBtn.classList.remove("voted-dislike");
+      currentLikes++;
+      if (isDisagreed) currentDislikes = Math.max(0, currentDislikes - 1);
+    }
+  } else if (voteType === "disagree") {
+    if (isDisagreed) {
+      // Remove Disagree
+      if (disagreeBtn) disagreeBtn.classList.remove("voted-dislike");
+      currentDislikes = Math.max(0, currentDislikes - 1);
+    } else {
+      // Add Disagree, Remove Agree
+      if (disagreeBtn) disagreeBtn.classList.add("voted-dislike");
+      if (agreeBtn) agreeBtn.classList.remove("voted-like");
+      currentDislikes++;
+      if (isAgreed) currentLikes = Math.max(0, currentLikes - 1);
+    }
+  }
+
+  // Update counts instantly
+  if (likeCountEl) likeCountEl.textContent = formatNumber(currentLikes);
+  if (dislikeCountEl) dislikeCountEl.textContent = formatNumber(currentDislikes);
+
+  localStorage.removeItem("sidf_feed_cache");
+
+  // 2. BACKGROUND DATABASE SYNC
+  (async function() {
+    try {
+      const user = await getCurrentUser();
+      if (!user) return;
+      const currentUsername = user.username || "user";
+      const { data: existing } = await _sb.from("votes").select("*").eq("user_id", user.id).eq("post_id", postId).maybeSingle();
+
+      if (existing) {
+        if (existing.vote_type === voteType) {
+          await _sb.from("votes").delete().eq("id", existing.id);
+        } else {
+          await _sb.from("votes").update({ vote_type: voteType }).eq("id", existing.id);
+        }
+      } else {
+        await _sb.from("votes").insert({ user_id: user.id, post_id: postId, vote_type: voteType });
+        if (authorId && authorId !== user.id) {
+          await createNotification({
+            userId: authorId, actorId: user.id, actorUsername: currentUsername,
+            type: "vote", postId: postId, commentId: null, preview: "voted on your post"
+          });
+        }
+      }
+    } catch (e) { console.error(e); }
+  })();
+}
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;

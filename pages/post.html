@@ -133,11 +133,14 @@
 
     async function renderComments() {
       const list = document.getElementById("commentList");
-      if (typeof showCommentSkeletons === "function" && list && !list.dataset.loaded) {
+      if (!list) return;
+      
+      if (typeof showCommentSkeletons === "function" && !list.dataset.loaded) {
         showCommentSkeletons("commentList", 3);
       }
+
       const flat = await getAllCommentsFlat(postId);
-      if (list) list.dataset.loaded = "1";
+      list.dataset.loaded = "1"; // Mark as loaded so we don't show skeletons again
       document.getElementById("commentCount").textContent = flat.length;
 
       if (currentUser && flat.length) {

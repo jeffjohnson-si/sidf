@@ -3763,7 +3763,7 @@ button
 .fb-post-title { font-weight: 600; font-size: 17px; margin-bottom: 8px; }
 .fb-post-image { width: 100%; max-height: 500px; object-fit: cover; border-top: 1px solid #e4e6eb; border-bottom: 1px solid #e4e6eb; }
 .fb-post-actions { display: flex; justify-content: space-around; align-items: center; padding: 8px 16px; }
-.fb-action-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #65676B; cursor: pointer; transition: background 0.2s; }
+.fb-action-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #65676B; cursor: pointer; transition: none !important; }
 .fb-action-btn:hover { background: #f0f2f5; }
 
 
@@ -3870,7 +3870,7 @@ button
   font-size: 15px;
   color: #65676B;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: none !important;
 }
 .profile-tab:hover { background: #f0f2f5; border-radius: 8px 8px 0 0; }
 .profile-tab.active {
@@ -3907,7 +3907,7 @@ button
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s;
+  transition: none !important;
 }
 .save-btn:hover {
   background: #f0f2f5;
@@ -4121,4 +4121,37 @@ body.header-hidden .tabs-container {
 .fb-action-btn.voted-dislike svg {
   fill: #E74C3C !important;
   stroke: #E74C3C !important;
+}
+
+
+/* Fix Mobile Overlap */
+@media (max-width: 800px) {
+  .navbar {
+    z-index: 9999 !important;
+    background: #fff !important;
+  }
+  .category-tabs-home, .sort-tabs {
+    z-index: 9998 !important;
+  }
+  .home-container {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+
+/* Hard Colored Vote Icons */
+.fb-action-btn.voted-like,
+.fb-action-btn.voted-like svg {
+  color: #00A651 !important;
+  stroke: #00A651 !important;
+  fill: #00A651 !important;
+  background-color: transparent !important;
+}
+.fb-action-btn.voted-dislike,
+.fb-action-btn.voted-dislike svg {
+  color: #E74C3C !important;
+  stroke: #E74C3C !important;
+  fill: #E74C3C !important;
+  background-color: transparent !important;
 }
