@@ -4155,3 +4155,20 @@ body.header-hidden .tabs-container {
   fill: #E74C3C !important;
   background-color: transparent !important;
 }
+
+
+/* BASE NAVBAR STYLE */
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #e0e0e0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.nav-left { display: flex; align-items: center; }
+.nav-right { display: flex; gap: 10px; align-items: center; }
+.search-bar { padding: 8px 14px; border: 1px solid #ccc; border-radius: 20px; width: 220px; }
