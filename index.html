@@ -108,10 +108,16 @@
         container.innerHTML = trendingPosts.map(function(p) {
           const cat = CATEGORIES[p.category] || { title: p.category, icon: null };
           const iconSvg = cat.icon && Icons[cat.icon] ? Icons[cat.icon] : "";
+          
+          // Determine color based on votes
+          let voteColor = "#E74C3C"; // Default Red
+          if (p.votes > 0) voteColor = "#2ECC71"; // Green if Agreed
+          if (p.votes === 0) voteColor = "#7F8C8D"; // Gray if Neutral
+          
           return '<div class="trending-item landing-locked" onclick="window.location.href=\'' + 'pages/login.html' + '\'" style="cursor:pointer;">' +
             '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
             '<p style="flex:1;">' + escapeHTML(p.title) + '</p>' +
-            '<span class="trend-votes">' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
+            '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold;">' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
           '</div>';
         }).join("");
       } catch (e) {
