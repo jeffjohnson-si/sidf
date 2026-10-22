@@ -161,7 +161,7 @@
       const card = document.getElementById("welcomeCard");
       
       if (currentUserCache) {
-        msgEl.innerHTML = 'Welcome back, <strong>' + escapeHTML((currentUserCache.display_name || "").trim() || "u/" + currentUserCache.username) + '</strong>! Choose a topic below or start a discussion.';
+        msgEl.innerHTML = 'Welcome back, <strong>' + escapeHTML((currentUserCache.display_name || "").trim() || "@" + currentUserCache.username) + '</strong>! Choose a topic below or start a discussion.';
         ctaEl.textContent = "Create a Post";
         if (card) card.classList.add("logged-in");
       }

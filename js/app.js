@@ -483,7 +483,7 @@ async function renderNavbarAuth() {
         bellIcon + badgeHTML +
       '</button>' +
       '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip">' +
-        avatarHTML + '<span>' + escapeHTML((user.display_name || "").trim() || "u/" + user.username) + '</span>' +
+        avatarHTML + '<span>' + escapeHTML((user.display_name || "").trim() || "@" + user.username) + '</span>' +
       '</a>' +
       '<button class="btn btn-outline nav-logout">Log Out</button>';
     block.querySelector(".nav-logout").onclick = function(e) {
@@ -1174,7 +1174,7 @@ async function toggleNotifDropdown() {
 
       return '<div class="notif-item' + unreadClass + '" onclick="openNotification(\'' + n.id + '\', \'' + n.post_id + '\', \'' + (n.comment_id || '') + '\', \'' + n.actor_username + '\', \'' + n.type + '\')">' +
         '<div class="notif-header">' +
-          '<strong>u/' + escapeHTML(n.actor_username) + '</strong> ' + typeLabel +
+          '<strong>@' + escapeHTML(n.actor_username) + '</strong> ' + typeLabel +
         '</div>' +
         '<div class="notif-preview">' + escapeHTML(preview) + '</div>' +
         '<div class="notif-time">' + timeAgo(n.created_at) + '</div>' +
@@ -1611,20 +1611,20 @@ window.getPostsCached = getPostsCached;
 
 /* ---------- AUTHOR DISPLAY NAME HELPER (global) ---------- */
 function getAuthorDisplayName(post) {
-  if (!post) return "u/unknown";
+  if (!post) return "@unknown";
   const display = (post.author_display_name || "").trim();
   if (display) return display;
-  return "u/" + (post.author_username || "unknown");
+  return "@" + (post.author_username || "unknown");
 }
 
 window.getAuthorDisplayName = getAuthorDisplayName;
 
 /* ---------- COMMENT DISPLAY NAME HELPER (global) ---------- */
 function getCommentDisplayName(comment) {
-  if (!comment) return "u/unknown";
+  if (!comment) return "@unknown";
   const display = (comment.author_display_name || "").trim();
   if (display) return display;
-  return "u/" + (comment.author_username || "unknown");
+  return "@" + (comment.author_username || "unknown");
 }
 
 window.getCommentDisplayName = getCommentDisplayName;

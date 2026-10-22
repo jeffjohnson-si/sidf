@@ -68,14 +68,14 @@
 
       currentProfile = await getUserProfileByName(username);
       if (!currentProfile) {
-        container.innerHTML = '<div class="empty-msg">User <strong>u/' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home —/a></div>';
+        container.innerHTML = '<div class="empty-msg">User <strong>@' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home —/a></div>';
         return;
       }
 
       currentUserFull = await getUserProfile();
       isOwnProfile = currentUserFull && currentUserFull.id === currentProfile.id;
 
-      document.title = "u/" + currentProfile.username + " —SIDF";
+      document.title = "@" + currentProfile.username + " —SIDF";
 
       await renderProfileHeader();
       await renderProfileContent("posts");
@@ -123,8 +123,8 @@
         bannedBanner +
         renderAvatar(currentProfile.username, "lg", currentProfile.avatar_color, currentProfile.avatar_url) +
         '<div class="profile-header-info">' +
-          '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "u/" + currentProfile.username) + '</h1>' +
-          ((currentProfile.display_name || "").trim() ? '<p class="profile-username">u/' + escapeHTML(currentProfile.username) + '</p>' : '') +
+          '<h1>' + escapeHTML((currentProfile.display_name || "").trim() || "@" + currentProfile.username) + '</h1>' +
+          ((currentProfile.display_name || "").trim() ? '<p class="profile-username">@' + escapeHTML(currentProfile.username) + '</p>' : '') +
           '<p class="profile-joined">Joined ' + joinedDate + '</p>' +
           statsHTML +
           bioHTML +
@@ -294,7 +294,7 @@
             '<span class="avatar-upload-hint">Max 2 MB · Square recommended</span>' +
           '</div>' +
         '</div>' +
-        '<label>Username (u/)</label>' +
+        '<label>Username (@)</label>' +
         '<input type="text" id="usernameInput" maxlength="30" placeholder="e.g. joffay" value="' + escapeHTML(currentProfile.username) + '">' +
         '<label>Display Name (optional, max 40 chars)</label>' +
         '<input type="text" id="displayNameInput" maxlength="40" placeholder="e.g. Jefferson Johnson" value="' + escapeHTML(currentProfile.display_name || "") + '">' +
@@ -472,7 +472,7 @@
         body.innerHTML = profiles.map(p => {
           const avatar = renderAvatar(p.username, "sm", p.avatar_color, p.avatar_url);
           return '<a href="profile.html?u=' + encodeURIComponent(p.username) + '" class="follow-list-item" style="display: flex; align-items: center; gap: 12px; padding: 10px; border-bottom: 1px solid #eee; text-decoration: none; color: inherit;">' +
-            avatar + '<div><strong>' + escapeHTML(p.display_name || p.username) + '</strong><br><span style="font-size: 12px; color: #666;">u/' + escapeHTML(p.username) + '</span></div>' +
+            avatar + '<div><strong>' + escapeHTML(p.display_name || p.username) + '</strong><br><span style="font-size: 12px; color: #666;">@' + escapeHTML(p.username) + '</span></div>' +
           '</a>';
         }).join("");
 

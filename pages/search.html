@@ -167,8 +167,8 @@
         return;
       }
       container.innerHTML = allUserMatches.map(function(u) {
-        const display = (u.display_name || "").trim() || ("u/" + u.username);
-        const showUsername = (u.display_name || "").trim() ? '<span class="user-card-username">u/' + escapeHTML(u.username) + '</span>' : '';
+        const display = (u.display_name || "").trim() || ("@" + u.username);
+        const showUsername = (u.display_name || "").trim() ? '<span class="user-card-username">@' + escapeHTML(u.username) + '</span>' : '';
         const bio = (u.bio || "").trim() ? '<p class="user-card-bio">' + escapeHTML(u.bio.slice(0, 120)) + '</p>' : '';
         const postCount = (u.post_count || 0);
         const avatar = renderAvatar(u.username, "lg", u.avatar_color, u.avatar_url);
