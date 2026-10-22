@@ -48,16 +48,11 @@
       <a href="create.html" class="btn btn-primary" id="welcomeCta">Start a Discussion</a>
     </div>
 
-    <div class="stats-bar" id="statsBar">
-      <span class="stats-item"><span id="statPosts">—</span> posts</span>
-      <span class="stats-sep">·</span>
-      <span class="stats-item"><span id="statComments">—</span> comments</span>
-      <span class="stats-sep">·</span>
-      <span class="stats-item"><span id="statUsers">—</span> members</span>
-    </div>
+    
 
     <section class="latest-section">
-      <div class="category-tabs-home" id="categoryTabs">
+      <div class="tabs-container">
+<div class="category-tabs-home" id="categoryTabs">
         <button class="cat-tab active" data-cat="all">All</button>
         <button class="cat-tab" data-cat="politics">Politics</button>
         <button class="cat-tab" data-cat="economy">Economy</button>
@@ -77,6 +72,8 @@
         
         <button class="sort-tab" data-sort="following">Following</button>
       </div>
+</div>
+
 
       <div class="post-list" id="homePosts">
         <p class="empty-msg">Loading posts...</p>
@@ -256,6 +253,35 @@
       const card = document.getElementById("welcomeCard");
       if (card) card.style.display = "none";
     }
+
+    
+    
+    
+
+    
+    
+    
+
+    
+    
+    // Tabs Hide/Show on Scroll
+    let lastScrollTop = 0;
+    const bodyElement = document.body;
+    
+    window.addEventListener("scroll", function() {
+      let scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+      
+      if (Math.abs(scrollTop - lastScrollTop) > 5) {
+        if (scrollTop > lastScrollTop && scrollTop > 50) {
+          // Scrolling Down - Hide Tabs
+          bodyElement.classList.add("header-hidden");
+        } else {
+          // Scrolling Up - Show Tabs
+          bodyElement.classList.remove("header-hidden");
+        }
+        lastScrollTop = scrollTop;
+      }
+    });
 
     init();
   </script>

@@ -2822,12 +2822,7 @@ ol.md-list { list-style: decimal; }
   border-color: var(--si-blue) !important;
   box-shadow: 0 6px 18px rgba(0, 87, 184, 0.12) !important;
 }
-.landing-locked::after {
-  content: "🔒";
-  font-size: 14px;
-  margin-left: 8px;
-  opacity: 0.6;
-}
+
 
 /* =========================================================
    ADMIN LOGIN — Form styling fix
@@ -4007,4 +4002,115 @@ button
 .comment-vote-btn.voted-dislike svg {
   fill: #E74C3C !important;
   stroke: #E74C3C !important;
+}
+
+
+/* Push content down to make room for fixed header */
+.home-container {
+  padding-top: 185px !important; 
+}
+
+/* Class to hide the headers */
+
+
+
+
+/* Mobile adjustments */
+@media (max-width: 800px) {
+  .navbar { height: 120px !important; }
+  .category-tabs-home { top: 120px !important; }
+  .sort-tabs { top: 170px !important; }
+  .home-container { padding-top: 240px !important; }
+  
+  
+  
+  
+}
+
+
+/* Wrap for tabs so they move together */
+.tabs-container {
+  position: fixed !important;
+  top: 65px !important; /* Right below navbar */
+  left: 0 !important;
+  width: 100% !important;
+  z-index: 999 !important;
+  background: #f4f6f8 !important;
+  transition: transform 0.3s ease-in-out !important;
+  border-bottom: 1px solid #e4e6eb;
+}
+
+.category-tabs-home {
+  display: flex; gap: 10px; padding: 10px 20px; overflow-x: auto; white-space: nowrap; height: 50px; align-items: center;
+}
+
+.sort-tabs {
+  display: flex; gap: 15px; padding: 10px 20px; height: 50px; align-items: center;
+}
+
+/* Push content down */
+.home-container {
+  padding-top: 185px !important; /* 65 navbar + 50 cat + 50 sort + 20 gap */
+}
+
+/* Hide the tabs container */
+
+
+/* Mobile adjustments */
+@media (max-width: 800px) {
+  .navbar { height: 120px !important; }
+  .tabs-container { top: 120px !important; }
+  .home-container { padding-top: 240px !important; }
+  
+}
+
+
+/* Final Fixed Navbar & Hiding Tabs */
+.navbar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 65px !important;
+  z-index: 1000 !important;
+  background: #fff !important;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+}
+
+/* The container holding both Category and Sort tabs */
+.tabs-container {
+  position: fixed !important;
+  top: 65px !important; /* Right below navbar */
+  left: 0 !important;
+  width: 100% !important;
+  z-index: 999 !important;
+  background: #f4f6f8 !important;
+  transition: transform 0.3s ease-in-out !important;
+  border-bottom: 1px solid #e4e6eb;
+}
+
+/* Styling for the tabs inside the container */
+.category-tabs-home {
+  display: flex; gap: 10px; padding: 8px 20px; overflow-x: auto; white-space: nowrap; height: 50px; align-items: center;
+}
+.sort-tabs {
+  display: flex; gap: 15px; padding: 8px 20px; height: 50px; align-items: center;
+}
+
+/* Content spacing */
+.home-container {
+  padding-top: 185px !important; /* 65 navbar + 100 tabs + 20 gap */
+}
+
+/* ONLY hide the tabs container, NOT the navbar */
+body.header-hidden .tabs-container {
+  transform: translateY(-115px) !important; /* Shift up by total tabs height */
+}
+
+/* Mobile adjustments */
+@media (max-width: 800px) {
+  .navbar { height: 120px !important; }
+  .tabs-container { top: 120px !important; }
+  .home-container { padding-top: 240px !important; }
+  body.header-hidden .tabs-container { transform: translateY(-115px) !important; }
 }

@@ -44,6 +44,14 @@
     <p>Where all topics are discussed, debated, and voted — your voice matters.</p>
     <a href="pages/login.html" class="btn btn-large">See What's Trending</a>
   </header>
+  <div class="stats-bar" id="landingStatsBar" style="max-width: 800px; margin: 40px auto 0 auto; justify-content: center; background: transparent; border: none; box-shadow: none; gap: 20px; font-size: 16px;">
+    <span class="stats-item"><span id="statPostsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> posts</span>
+    <span class="stats-sep" style="font-size: 20px; color: #ccc;">·</span>
+    <span class="stats-item"><span id="statCommentsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> comments</span>
+    <span class="stats-sep" style="font-size: 20px; color: #ccc;">·</span>
+    <span class="stats-item"><span id="statUsersLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> members</span>
+  </div>
+
 
   <section class="trending-preview">
     <h2>Trending Right Now</h2>
@@ -109,18 +117,16 @@
           const cat = CATEGORIES[p.category] || { title: p.category, icon: null };
           const iconSvg = cat.icon && Icons[cat.icon] ? Icons[cat.icon] : "";
           
-          let voteColor = "#E74C3C"; 
-          if (p.votes > 0) voteColor = "#2ECC71"; 
-          if (p.votes === 0) voteColor = "#7F8C8D"; 
+          // Determine vote color and arrow
+          let voteColor = "#E74C3C"; // Default Red
+          let arrow = "▼"; // Default Down
+          if (p.votes > 0) { voteColor = "#00A651"; arrow = "▲"; } // Green Up
+          if (p.votes === 0) { voteColor = "#7F8C8D"; arrow = "•"; } // Gray Neutral
           
-          return '<div class="trending-item landing-locked" onclick="window.location.href=\'pages/login.html\'" style="cursor:pointer; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 16px;">' +
-            '<div style="display: flex; align-items: center; gap: 8px;">' +
-              '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
-            '</div>' +
-            '<p style="margin: 0; font-weight: 500; font-size: 15px; line-height: 1.4;">' + escapeHTML(p.title) + '</p>' +
-            '<div style="display: flex; justify-content: flex-end; margin-top: 4px;">' +
-              '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; font-size: 13px; white-space: nowrap;">' + formatNumber(p.votes) + ' votes · ' + formatNumber(p.comments_count) + ' comments</span>' +
-            '</div>' +
+          return '<div class="trending-item landing-locked" onclick="window.location.href=\'pages/login.html\'" style="cursor:pointer;">' +
+            '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
+            '<p style="flex:1;">' + escapeHTML(p.title) + '</p>' +
+            '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; white-space: nowrap;">' + arrow + ' ' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
           '</div>';
         }).join("");
       } catch (e) {
@@ -129,6 +135,25 @@
       }
     }
     loadTrending();
+  
+  
+  // Load Landing Stats
+  async function loadLandingStats() {
+    try {
+      const [posts, comments, users] = await Promise.all([
+        _sb.from("posts").select("id", { count: "exact", head: true }),
+        _sb.from("comments").select("id", { count: "exact", head: true }),
+        _sb.from("profiles").select("id", { count: "exact", head: true })
+      ]);
+      
+      document.getElementById("statPostsLanding").textContent = posts.count || 0;
+      document.getElementById("statCommentsLanding").textContent = comments.count || 0;
+      document.getElementById("statUsersLanding").textContent = users.count || 0;
+    } catch (e) {
+      console.error("Failed to load stats:", e);
+    }
+  }
+  setTimeout(loadLandingStats, 500);
   </script>
 
 </body>
