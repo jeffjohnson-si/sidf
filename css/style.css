@@ -3965,23 +3965,11 @@ button
 
 
 /* Solid Icon Fill */
-.fb-action-btn.voted-like {
-  color: #00A651 !important;
-  background-color: transparent !important;
-}
-.fb-action-btn.voted-like svg {
-  fill: #00A651 !important;
-  stroke: #00A651 !important;
-}
 
-.fb-action-btn.voted-dislike {
-  color: #E74C3C !important;
-  background-color: transparent !important;
-}
-.fb-action-btn.voted-dislike svg {
-  fill: #E74C3C !important;
-  stroke: #E74C3C !important;
-}
+
+
+
+
 
 /* Comment vote icon fill */
 .comment-vote-btn.voted-like {
@@ -4113,4 +4101,24 @@ body.header-hidden .tabs-container {
   .tabs-container { top: 120px !important; }
   .home-container { padding-top: 240px !important; }
   body.header-hidden .tabs-container { transform: translateY(-115px) !important; }
+}
+
+
+/* Solid Icon Fill (Final) */
+.fb-action-btn.voted-like {
+  background-color: transparent !important;
+  color: #00A651 !important;
+}
+.fb-action-btn.voted-like svg {
+  fill: #00A651 !important;
+  stroke: #00A651 !important;
+}
+
+.fb-action-btn.voted-dislike {
+  background-color: transparent !important;
+  color: #E74C3C !important;
+}
+.fb-action-btn.voted-dislike svg {
+  fill: #E74C3C !important;
+  stroke: #E74C3C !important;
 }

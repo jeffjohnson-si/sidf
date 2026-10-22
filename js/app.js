@@ -326,12 +326,14 @@ function timeAgo(ts) {
 async function renderPostCard(post, commentCount, myVote, followedIds) {
   const score = post.votes || 0;
   let scoreClass = "";
-  let scoreLabel = "Vote";
-  if (score > 0) { scoreClass = "voted-like"; scoreLabel = "Agreed (" + formatNumber(score) + ")"; }
-  else if (score < 0) { scoreClass = "voted-dislike"; scoreLabel = "Disagreed (" + formatNumber(score) + ")"; }
+  if (score > 0) scoreClass = "voted-like";
+  else if (score < 0) scoreClass = "voted-dislike";
 
-  if (myVote === "agree") scoreClass = "voted-like";
-  if (myVote === "disagree") scoreClass = "voted-dislike";
+  // Only apply the active class to the correct button
+  let agreeClass = "";
+  let disagreeClass = "";
+  if (myVote === "agree") agreeClass = "voted-like";
+  if (myVote === "disagree") disagreeClass = "voted-dislike";
 
   const cat = CATEGORIES[post.category] || { title: post.category };
   const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
@@ -365,10 +367,10 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
     imageHTML +
     
     '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
-      '<button class="fb-action-btn ' + scoreClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+      '<button class="fb-action-btn ' + agreeClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
       '</button>' +
-      '<button class="fb-action-btn ' + (myVote === 'disagree' ? 'voted-dislike' : '') + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+      '<button class="fb-action-btn ' + disagreeClass + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
       '</button>' +
       '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +

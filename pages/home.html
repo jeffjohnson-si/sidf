@@ -218,6 +218,19 @@
         document.querySelectorAll(".cat-tab").forEach(function(t) { t.classList.remove("active"); });
         tab.classList.add("active");
         currentCategory = tab.dataset.cat;
+        
+        // Reset the sort to Newest
+        currentSort = "newest";
+        document.querySelectorAll(".sort-tab").forEach(function(t) {
+          t.classList.remove("active");
+          if (t.dataset.sort === "newest") {
+            t.classList.add("active");
+          }
+        });
+        
+        // Scroll to top for a refreshed feel
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        
         renderFeed();
       });
     });
