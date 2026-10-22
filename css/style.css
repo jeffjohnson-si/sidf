@@ -3716,3 +3716,25 @@ button.comment-vote-btn.voted-dislike svg {
   height: 20px;
   font-size: 10px;
 }
+
+
+/* Mobile Trending Fix */
+.trending-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.trending-item > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.trend-votes {
+  white-space: nowrap;
+  text-align: right;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+

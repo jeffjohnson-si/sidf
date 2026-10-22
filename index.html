@@ -109,15 +109,18 @@
           const cat = CATEGORIES[p.category] || { title: p.category, icon: null };
           const iconSvg = cat.icon && Icons[cat.icon] ? Icons[cat.icon] : "";
           
-          // Determine color based on votes
-          let voteColor = "#E74C3C"; // Default Red
-          if (p.votes > 0) voteColor = "#2ECC71"; // Green if Agreed
-          if (p.votes === 0) voteColor = "#7F8C8D"; // Gray if Neutral
+          let voteColor = "#E74C3C"; 
+          if (p.votes > 0) voteColor = "#2ECC71"; 
+          if (p.votes === 0) voteColor = "#7F8C8D"; 
           
-          return '<div class="trending-item landing-locked" onclick="window.location.href=\'' + 'pages/login.html' + '\'" style="cursor:pointer;">' +
-            '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
-            '<p style="flex:1;">' + escapeHTML(p.title) + '</p>' +
-            '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold;">' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
+          return '<div class="trending-item landing-locked" onclick="window.location.href=\'pages/login.html\'" style="cursor:pointer; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 16px;">' +
+            '<div style="display: flex; align-items: center; gap: 8px;">' +
+              '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
+            '</div>' +
+            '<p style="margin: 0; font-weight: 500; font-size: 15px; line-height: 1.4;">' + escapeHTML(p.title) + '</p>' +
+            '<div style="display: flex; justify-content: flex-end; margin-top: 4px;">' +
+              '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; font-size: 13px; white-space: nowrap;">' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
+            '</div>' +
           '</div>';
         }).join("");
       } catch (e) {
