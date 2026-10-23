@@ -14,7 +14,7 @@
     </div>
     <div class="nav-right">
       <input type="text" placeholder="Search posts, authors, categories..." class="search-bar" id="searchInput">
-      <a href="create.html" class="btn btn-outline">+ Create Post</a>
+      <a href="create.html" class="btn btn-outline" aria-label="Create a post" title="Create a post">+ Create Post</a>
     </div>
   </nav>
 
@@ -153,8 +153,9 @@
         return;
       }
       const myVotes = await getMyVotes();
+      const commentCounts = await getPostCommentCounts(allPostMatches.map(function(post) { return post.id; }));
       const cards = await Promise.all(allPostMatches.map(function(p) {
-        return renderPostCard(p, 0, myVotes[p.id] || null);
+        return renderPostCard(p, commentCounts[p.id] || 0, myVotes[p.id] || null);
       }));
       container.innerHTML = cards.join("");
       if (typeof hydrateSaveButtons === "function") setTimeout(hydrateSaveButtons, 100);

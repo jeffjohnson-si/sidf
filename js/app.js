@@ -47,29 +47,71 @@ async function getUserProfile() {
 }
 
 async function signUp(username, email, password) {
-    const { data, error } = await _sb.auth.signUp({
+  const normalizedUsername = (username || "").trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
+    return { ok: false, error: "Username must be 3-30 characters and use only letters, numbers, or underscores." };
+  }
+
+  const { data, error } = await _sb.auth.signUp({
     email: email,
     password: password,
     options: {
-      data: { username: username },
-      emailRedirectTo: "https://si-discussion-forum.netlify.app/pages/home.html"
+      data: { username: normalizedUsername },
+      emailRedirectTo: new URL("home.html", window.location.href).href
     }
   });
   if (error) return { ok: false, error: error.message };
+  _cachedUser = null;
   return { ok: true, needsConfirmation: !data.session };
 }
 
 async function logIn(email, password) {
   const { error } = await _sb.auth.signInWithPassword({ email: email, password: password });
   if (error) return { ok: false, error: error.message };
+  _cachedUser = null;
   return { ok: true };
 }
 
 async function logOut() {
-  await _sb.auth.signOut();
+  const { error } = await _sb.auth.signOut();
+  if (error) throw error;
+  _cachedUser = null;
 }
 
 /* ---------- POSTS ---------- */
+function applyPostVoteCounts(posts, votes) {
+  const counts = {};
+  (votes || []).forEach(function(v) {
+    if (!counts[v.post_id]) counts[v.post_id] = { likes: 0, dislikes: 0 };
+    if (v.vote_type === "agree") counts[v.post_id].likes++;
+    else if (v.vote_type === "disagree") counts[v.post_id].dislikes++;
+  });
+
+  posts.forEach(function(post) {
+    const postCounts = counts[post.id] || { likes: 0, dislikes: 0 };
+    post.likes_count = postCounts.likes;
+    post.dislikes_count = postCounts.dislikes;
+    post.votes = postCounts.likes - postCounts.dislikes;
+    post.live_score = post.votes;
+  });
+}
+
+async function getPostCommentCounts(postIds) {
+  const counts = {};
+  if (!postIds || !postIds.length) return counts;
+
+  const { data, error } = await _sb.from("comments").select("post_id").in("post_id", postIds);
+  if (error) {
+    console.error("Could not load post comment counts:", error);
+    return counts;
+  }
+
+  (data || []).forEach(function(comment) {
+    counts[comment.post_id] = (counts[comment.post_id] || 0) + 1;
+  });
+  return counts;
+}
+
 async function getPosts(category) {
   let query = _sb.from("posts").select("*").order("created_at", { ascending: false });
   if (category) query = query.eq("category", category);
@@ -77,46 +119,46 @@ async function getPosts(category) {
   if (error) { console.error(error); return []; }
   if (!posts || !posts.length) return [];
 
-  const _bannedIds = await getBannedUserIds();
-  const _filteredPosts = posts.filter(function(p) { return !_bannedIds.has(p.author_id); });
-  if (!_filteredPosts.length) return [];
-  
-  posts.length = 0;
-  _filteredPosts.forEach(function(p) { posts.push(p); });
-
   const postIds = posts.map(function(p) { return p.id; });
-  const { data: votesData } = await _sb.from("votes").select("post_id, vote_type").in("post_id", postIds);
-  const scores = {};
-  (votesData || []).forEach(function(v) {
-    if (!scores[v.post_id]) scores[v.post_id] = 0;
-    scores[v.post_id] += (v.vote_type === "agree" ? 1 : -1);
-  });
-  posts.forEach(function(p) { p.votes = scores[p.id] || 0; p.live_score = p.votes; });
-
-  try {
-    const authorIds = [...new Set(posts.map(p => p.author_id))];
-    const { data: profiles } = await _sb.from("profiles")
+  const authorIds = [...new Set(posts.map(function(p) { return p.author_id; }))];
+  const [bannedIds, votesResult, profilesResult, commentCounts] = await Promise.all([
+    getBannedUserIds(),
+    _sb.from("votes").select("post_id, vote_type").in("post_id", postIds),
+    _sb.from("profiles")
       .select("id, username, display_name, avatar_url, avatar_color")
-      .in("id", authorIds);
-    const profileMap = {};
-    (profiles || []).forEach(p => { profileMap[p.id] = p; });
-    posts.forEach(function(p) {
-      const fresh = profileMap[p.author_id];
-      if (fresh) {
-        p.author_username = fresh.username;
-        p.author_display_name = fresh.display_name;
-        p.author_avatar_url = fresh.avatar_url;
-        p.author_avatar_color = fresh.avatar_color;
-      }
-    });
-  } catch (e) { /* ignore */ }
+      .in("id", authorIds),
+    getPostCommentCounts(postIds)
+  ]);
 
-  return posts;
+  if (votesResult.error) console.error("Could not load post votes:", votesResult.error);
+  if (profilesResult.error) console.error("Could not load post author profiles:", profilesResult.error);
+
+  const filteredPosts = posts.filter(function(p) { return !bannedIds.has(p.author_id); });
+  if (!filteredPosts.length) return [];
+
+  applyPostVoteCounts(filteredPosts, votesResult.data);
+  filteredPosts.forEach(function(post) {
+    post.comments_count = commentCounts[post.id] || 0;
+  });
+
+  const profileMap = {};
+  (profilesResult.data || []).forEach(function(profile) { profileMap[profile.id] = profile; });
+  filteredPosts.forEach(function(post) {
+    const profile = profileMap[post.author_id];
+    if (!profile) return;
+    post.author_username = profile.username;
+    post.author_display_name = profile.display_name;
+    post.author_avatar_url = profile.avatar_url;
+    post.author_avatar_color = profile.avatar_color;
+  });
+
+  return filteredPosts;
 }
 
 async function getPost(id) {
   const { data, error } = await _sb.from("posts").select("*").eq("id", id).maybeSingle();
   if (error || !data) return null;
+  if ((await getBannedUserIds()).has(data.author_id)) return null;
   
   // Fetch author profile for avatar
   try {
@@ -133,10 +175,9 @@ async function getPost(id) {
   } catch (e) { /* ignore */ }
   
   // Fetch votes
-  const { data: votes } = await _sb.from("votes").select("vote_type").eq("post_id", id);
-  let score = 0;
-  (votes || []).forEach(v => { score += (v.vote_type === "agree" ? 1 : -1); });
-  data.votes = score;
+  const { data: votes, error: votesError } = await _sb.from("votes").select("post_id, vote_type").eq("post_id", id);
+  if (votesError) console.error("Could not load post votes:", votesError);
+  applyPostVoteCounts([data], votes);
   
   return data;
 }
@@ -273,7 +314,17 @@ async function handleDeleteComment(commentId, postId) {
 function escapeHTML(str) {
   const div = document.createElement("div");
   div.textContent = str;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function safeImageUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value, window.location.href);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch (error) {
+    return "";
+  }
 }
 
 function timeAgo(ts) {
@@ -286,22 +337,26 @@ function timeAgo(ts) {
 
 async function renderPostCard(post, commentCount, myVote, followedIds) {
   const score = post.votes || 0;
-  
-  // Correctly split the total score into likes and dislikes
-  let likes = 0;
-  let dislikes = 0;
-  if (score > 0) likes = score;
-  else if (score < 0) dislikes = Math.abs(score);
+  let scoreClass = "";
+  if (score > 0) scoreClass = "voted-like";
+  else if (score < 0) scoreClass = "voted-dislike";
 
   let agreeClass = "";
   let disagreeClass = "";
   if (myVote === "agree") agreeClass = "voted-like";
   if (myVote === "disagree") disagreeClass = "voted-dislike";
 
+  const likes = post.likes_count || 0;
+  const dislikes = post.dislikes_count || 0;
+  const comments = commentCount === undefined || commentCount === null
+    ? (post.comments_count || 0)
+    : commentCount;
+
   const cat = CATEGORIES[post.category] || { title: post.category };
   const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
   
-  let imageHTML = post.image_url ? '<img src="' + post.image_url + '" class="fb-post-image" alt="Post image">' : "";
+  const imageUrl = safeImageUrl(post.image_url);
+  let imageHTML = imageUrl ? '<img src="' + escapeHTML(imageUrl) + '" class="fb-post-image" alt="Post image" loading="lazy" decoding="async">' : "";
   let contentPreview = "";
   if (post.content && post.content.trim()) {
     const plain = post.content.replace(/[#*_>\\-]/g, "").trim();
@@ -338,8 +393,9 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
         '<span id="dislike-count-' + post.id + '">' + formatNumber(dislikes) + '</span>' +
       '</button>' +
-      '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
+      '<button class="fb-action-btn" style="padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 56px; height: 40px;" aria-label="' + formatNumber(comments) + ' comments" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +
+        '<span id="comment-count-' + post.id + '">' + formatNumber(comments) + '</span>' +
       '</button>' +
       '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;" onclick="event.stopPropagation(); showShareModal(\'' + post.id + '\', \'' + escapeHTML(post.title).replace(/'/g, "\\'") + '\')">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>' +
@@ -359,11 +415,7 @@ async function renderPostList(posts, containerId) {
   const myVotes = await getMyVotes();
 
   const postIds = posts.map(function(p) { return p.id; });
-  const { data: allComments } = await _sb.from("comments").select("post_id").in("post_id", postIds);
-  const countMap = {};
-  (allComments || []).forEach(function(c) {
-    countMap[c.post_id] = (countMap[c.post_id] || 0) + 1;
-  });
+  const countMap = await getPostCommentCounts(postIds);
 
   const cards = await Promise.all(posts.map(function(p) {
     return renderPostCard(p, countMap[p.id] || 0, myVotes[p.id]);
@@ -396,7 +448,12 @@ async function renderNavbarAuth() {
   if (!nav) return;
 
   const existing = nav.querySelector(".nav-auth-block");
-  if (existing) existing.remove();
+  if (existing) {
+    if (existing._outsideClickHandler) {
+      document.removeEventListener("click", existing._outsideClickHandler);
+    }
+    existing.remove();
+  }
 
   const block = document.createElement("div");
   block.className = "nav-auth-block";
@@ -419,22 +476,68 @@ async function renderNavbarAuth() {
       ? '<span class="notif-badge">' + (unreadCount > 99 ? "99+" : unreadCount) + '</span>'
       : '';
     const bellIcon = (Icons && Icons.bell) ? Icons.bell : "&#128276;";
+    const plusIcon = (Icons && Icons.plus) ? Icons.plus : "+";
+    const logoutIcon = (Icons && Icons.logout) ? Icons.logout : "&#8618;";
+    const accountAvatarHTML = renderAvatar(user.username, "sm", navColor, navAvatarUrl, true);
 
 
       block.innerHTML =
       '<button class="notif-bell" id="notifBell" title="Notifications">' +
         bellIcon + badgeHTML +
       '</button>' +
-      '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip">' +
+      '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" class="nav-user-chip" aria-label="Open profile for @' + escapeHTML(user.username) + '" title="@' + escapeHTML(user.username) + '">' +
         avatarHTML + '<span>' + escapeHTML((user.display_name || "").trim() || "@" + user.username) + '</span>' +
       '</a>' +
-      '<button class="btn btn-outline nav-logout">Log Out</button>';
+      '<button class="btn btn-outline nav-logout" type="button" aria-label="Log out" title="Log out">' +
+        (Icons && Icons.logout ? Icons.logout : "↪") +
+        '<span>Log Out</span>' +
+      '</button>' +
+      '<div class="nav-actions">' +
+        '<button class="nav-actions-toggle" type="button" aria-label="Open actions menu" aria-expanded="false" aria-controls="navActionsMenu">' + plusIcon + '</button>' +
+        '<div class="nav-actions-menu" id="navActionsMenu" hidden>' +
+          '<a href="create.html" aria-label="Create post" title="Create post">' + plusIcon + '</a>' +
+          '<a href="profile.html?u=' + encodeURIComponent(user.username) + '" aria-label="Account" title="Account">' + accountAvatarHTML + '</a>' +
+          '<button class="nav-actions-logout" type="button" aria-label="Log out" title="Log out">' + logoutIcon + '</button>' +
+        '</div>' +
+      '</div>';
     block.querySelector(".nav-logout").onclick = function(e) {
       e.preventDefault();
       if (typeof showLogoutModal === "function") {
         showLogoutModal();
       }
     };
+    block.querySelector(".nav-actions-logout").onclick = function(e) {
+      e.preventDefault();
+      if (typeof showLogoutModal === "function") {
+        showLogoutModal();
+      }
+    };
+
+    const actions = block.querySelector(".nav-actions");
+    const actionsToggle = block.querySelector(".nav-actions-toggle");
+    const actionsMenu = block.querySelector(".nav-actions-menu");
+    actionsToggle.addEventListener("click", function() {
+      const isExpanded = actionsToggle.getAttribute("aria-expanded") === "true";
+      actionsToggle.setAttribute("aria-expanded", String(!isExpanded));
+      actionsToggle.setAttribute("aria-label", isExpanded ? "Open actions menu" : "Close actions menu");
+      actionsMenu.hidden = isExpanded;
+    });
+    actions.addEventListener("keydown", function(e) {
+      if (e.key === "Escape" && !actionsMenu.hidden) {
+        actionsMenu.hidden = true;
+        actionsToggle.setAttribute("aria-expanded", "false");
+        actionsToggle.setAttribute("aria-label", "Open actions menu");
+        actionsToggle.focus();
+      }
+    });
+    block._outsideClickHandler = function(e) {
+      if (!actions.contains(e.target)) {
+        actionsMenu.hidden = true;
+        actionsToggle.setAttribute("aria-expanded", "false");
+        actionsToggle.setAttribute("aria-label", "Open actions menu");
+      }
+    };
+    document.addEventListener("click", block._outsideClickHandler);
 
     const bell = block.querySelector("#notifBell");
     if (bell) {
@@ -462,6 +565,7 @@ window.logIn            = logIn;
 window.logOut           = logOut;
 window.getPosts         = getPosts;
 window.getPost          = getPost;
+window.getPostCommentCounts = getPostCommentCounts;
 window.addPost          = addPost;
 window.getMyVotes       = getMyVotes;
 window.castVote         = castVote;
@@ -595,16 +699,20 @@ function getAvatarColor(username) {
   return palette[Math.abs(hash) % palette.length];
 }
 
-function renderAvatar(username, size, customColor, imageUrl) {
+function renderAvatar(username, size, customColor, imageUrl, disableLightbox) {
   const cls = size === "lg" ? "avatar avatar-lg" : (size === "sm" ? "avatar avatar-sm" : "avatar");
+  const safeUrl = safeImageUrl(imageUrl);
 
-  if (imageUrl && imageUrl.trim()) {
-    const escapedUrl = imageUrl.replace(/'/g, "\\'");
-    const clickHandler = 'onclick="event.stopPropagation(); event.preventDefault(); openLightbox(\'' + escapedUrl + '\')"';
-    return '<span class="' + cls + ' avatar-img-wrap avatar-clickable" ' + clickHandler + ' title="View profile picture"><img src="' + imageUrl + '" alt="' + (username || '') + '" class="avatar-img" loading="lazy"></span>';
+  if (safeUrl) {
+    const escapedUrl = escapeHTML(safeUrl);
+    const clickHandler = disableLightbox ? "" : 'onclick="event.stopPropagation(); event.preventDefault(); openLightbox(this.dataset.avatarUrl)" data-avatar-url="' + escapedUrl + '"';
+    const clickableClass = disableLightbox ? "" : " avatar-clickable";
+    return '<span class="' + cls + ' avatar-img-wrap' + clickableClass + '" ' + clickHandler + ' title="View profile picture"><img src="' + escapedUrl + '" alt="' + escapeHTML(username || '') + '" class="avatar-img" loading="lazy"></span>';
   }
 
-  const color = (customColor && customColor.trim()) ? customColor : "#0057B8";
+  const color = (typeof customColor === "string" && /^#[0-9a-f]{3,8}$/i.test(customColor.trim()))
+    ? customColor.trim()
+    : "#0057B8";
   return '<span class="' + cls + ' avatar-default" style="background-color:' + color + ';" title="' + escapeHTML(username || "") + '">' +
     '<svg class="avatar-default-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
       '<path fill="currentColor" d="M12 12c2.761 0 5-2.239 5-5s-2.239-5-5-5-5 2.239-5 5 2.239 5 5 5zm0 2c-3.315 0-10 1.66-10 5v2h20v-2c0-3.34-6.685-5-10-5z"/>' +
@@ -659,13 +767,11 @@ async function getUserPosts(userId) {
 
   const postIds = posts.map(p => p.id);
   if (postIds.length) {
-    const { data: votes } = await _sb.from("votes").select("post_id, vote_type").in("post_id", postIds);
-    const scores = {};
-    (votes || []).forEach(v => {
-      if (!scores[v.post_id]) scores[v.post_id] = 0;
-      scores[v.post_id] += (v.vote_type === "agree" ? 1 : -1);
-    });
-    posts.forEach(p => { p.votes = scores[p.id] || 0; });
+    const { data: votes, error: votesError } = await _sb.from("votes").select("post_id, vote_type").in("post_id", postIds);
+    if (votesError) console.error("Could not load post votes:", votesError);
+    applyPostVoteCounts(posts, votes);
+    const commentCounts = await getPostCommentCounts(postIds);
+    posts.forEach(function(post) { post.comments_count = commentCounts[post.id] || 0; });
   }
 
   if (posts.length) {
@@ -703,6 +809,11 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Not logged in" };
 
+  const normalizedUsername = (newUsername || "").trim().toLowerCase();
+  if (normalizedUsername && !/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
+    return { ok: false, error: "Username must be 3-30 characters and use only letters, numbers, or underscores." };
+  }
+
   const payload = {
     bio: bio,
     avatar_color: color,
@@ -710,8 +821,8 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
   };
 
     // Only add username if it is provided and valid
-  if (newUsername && newUsername.trim().length >= 3) {
-    payload.username = newUsername.trim().toLowerCase();
+  if (normalizedUsername) {
+    payload.username = normalizedUsername;
     
     // Save the old username to history before changing
     const { data: oldProfile } = await _sb.from("profiles").select("username").eq("id", user.id).single();
@@ -739,7 +850,7 @@ async function updateMyProfile(bio, color, displayName, newUsername) {
     await processMentionsInText(bio, user.id, payload.username || newUsername || user.id, "bio");
   }
 
-  return { ok: true, username: payload.username || newUsername || null };
+  return { ok: true, username: payload.username || normalizedUsername || null };
 }
 
 async function getMyFullProfile() {
@@ -843,6 +954,16 @@ async function getAllCommentsFlat(postId) {
         c.author_display_name = fresh.display_name;
         c.author_avatar_url = fresh.avatar_url;
         c.author_avatar_color = fresh.avatar_color;
+      }
+    });
+
+    const bannedIds = await getBannedUserIds();
+    comments.forEach(function(comment) {
+      if (bannedIds.has(comment.author_id)) {
+        comment.text = "[removed by moderator]";
+        comment.author_username = "banned-user";
+        comment.author_display_name = "[banned user]";
+        comment._isBanned = true;
       }
     });
 
@@ -1269,17 +1390,34 @@ window.deleteImage = deleteImage;
 
 /* ---------- LIGHTBOX ---------- */
 function openLightbox(url) {
-  if (!url) return;
+  const safeUrl = safeImageUrl(url);
+  if (!safeUrl) return;
   var overlay = document.createElement('div');
   overlay.className = 'lightbox-overlay';
   overlay.onclick = function(e) { if (e.target === overlay) closeLightbox(); };
-  overlay.innerHTML = '<button class="lightbox-close" title="Close image" aria-label="Close image" onclick="closeLightbox()">×</button>' + '<img class="lightbox-image" src="' + url + '" alt="">';
+  const closeButton = document.createElement("button");
+  closeButton.className = "lightbox-close";
+  closeButton.title = "Close image";
+  closeButton.setAttribute("aria-label", "Close image");
+  closeButton.textContent = "×";
+  closeButton.addEventListener("click", closeLightbox);
+  const image = document.createElement("img");
+  image.className = "lightbox-image";
+  image.src = safeUrl;
+  image.alt = "";
+  overlay.append(closeButton, image);
+  overlay._escapeHandler = function(e) {
+    if (e.key === "Escape") closeLightbox();
+  };
   document.body.appendChild(overlay);
-  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeLightbox(); });
+  document.addEventListener("keydown", overlay._escapeHandler);
 }
 function closeLightbox() {
   var el = document.querySelector('.lightbox-overlay');
-  if (el) el.remove();
+  if (el) {
+    if (el._escapeHandler) document.removeEventListener("keydown", el._escapeHandler);
+    el.remove();
+  }
 }
 window.openLightbox = openLightbox;
 window.closeLightbox = closeLightbox;
@@ -1287,21 +1425,6 @@ window.closeLightbox = closeLightbox;
 /* =========================================================
    SAVE / BOOKMARK POSTS
    ========================================================= */
-
-async function savePost(postId) {
-  const user = await getUserProfile();
-  if (!user) return { ok: false, error: "Not logged in" };
-
-  const { error } = await _sb.from("saves").insert({
-    user_id: user.id,
-    post_id: postId
-  });
-  if (error) {
-    console.error("Save failed:", error);
-    return { ok: false, error: error.message };
-  }
-  return { ok: true };
-}
 
 async function unsavePost(postId) {
   const user = await getUserProfile();
@@ -1392,7 +1515,10 @@ async function getMySavedPosts() {
 
   const byId = {};
   (posts || []).forEach(function(p) { byId[p.id] = p; });
-  return saves.map(function(s) { return byId[s.post_id]; }).filter(Boolean);
+  const savedPosts = saves.map(function(s) { return byId[s.post_id]; }).filter(Boolean);
+  const commentCounts = await getPostCommentCounts(savedPosts.map(function(post) { return post.id; }));
+  savedPosts.forEach(function(post) { post.comments_count = commentCounts[post.id] || 0; });
+  return savedPosts;
 }
 
 window.savePost            = savePost;
@@ -1404,28 +1530,14 @@ window.getMySavedPosts     = getMySavedPosts;
 
 /* ---------- SAVE BUTTON RENDERER ---------- */
 function buildSaveButton(postId) {
-  return '<button class="save-btn" data-post-id="' + postId + '" title="Save this post" onclick="toggleSavePost(\'' + postId + '\', event)">' +
+  return '<button class="save-btn" data-post-id="' + postId + '" title="Save this post" onclick="event.stopPropagation(); toggleSavePost(\'' + postId + '\', event)">' +
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>' +
     '</svg>' +
   '</button>';
 }
 
-async function hydrateSaveButtons() {
-  const user = await getCurrentUser();
-  if (!user) return;
-  const saved = await getMySavedPostIds();
-  document.querySelectorAll('.save-btn').forEach(function(btn) {
-    const postId = btn.dataset.postId;
-    if (saved[postId]) {
-      btn.classList.add("saved");
-      btn.title = "Remove from saved";
-    }
-  });
-}
-
 window.buildSaveButton    = buildSaveButton;
-window.hydrateSaveButtons = hydrateSaveButtons;
 
 /* =========================================================
    PROFILE PICTURE UPLOAD
@@ -1525,7 +1637,7 @@ window.getCachedAvatarUrl = getCachedAvatarUrl;
    SPEED — Posts Cache
    ========================================================= */
 
-const POSTS_CACHE_KEY = "sidf_posts_cache";
+const POSTS_CACHE_KEY = "sidf_posts_cache_v2";
 const POSTS_CACHE_MAX_AGE = 5 * 60 * 1000;
 
 function cachePostsToStorage(posts) {
@@ -1712,9 +1824,10 @@ async function openEditModal(postId) {
       return '<option value="' + catKey + '"' + selected + '>' + label + '</option>';
     }).join("");
 
-  const hasImage = post.image_url && post.image_url.trim();
+  const imageUrl = safeImageUrl(post.image_url);
+  const hasImage = Boolean(imageUrl);
   const imageHTML = hasImage
-    ? '<img src="' + post.image_url + '" class="edit-modal-image-preview" id="editImagePreview">'
+    ? '<img src="' + escapeHTML(imageUrl) + '" class="edit-modal-image-preview" id="editImagePreview">'
     : '<p class="edit-modal-no-image">No image attached</p>';
 
   modal.innerHTML =
@@ -2428,8 +2541,13 @@ function showConfirm(opts) {
 
     document.body.appendChild(modal);
 
+    function escHandler(e) {
+      if (e.key === "Escape") close(false);
+    }
+
     function close(result) {
       modal.remove();
+      document.removeEventListener("keydown", escHandler);
       resolve(result);
     }
 
@@ -2444,12 +2562,7 @@ function showConfirm(opts) {
       if (e.target === modal) close(false);
     });
 
-    document.addEventListener("keydown", function escHandler(e) {
-      if (e.key === "Escape") {
-        document.removeEventListener("keydown", escHandler);
-        close(false);
-      }
-    });
+    document.addEventListener("keydown", escHandler);
   });
 }
 
@@ -3035,9 +3148,20 @@ function showLogoutModal() {
   document.getElementById("confirmLogoutBtn").onclick = async function() {
     this.textContent = "Logging out...";
     this.disabled = true;
-    await logOut();
-    localStorage.removeItem("sidf_admin_mode");
-    window.location.replace("../index.html");
+    try {
+      await logOut();
+      try {
+        localStorage.removeItem("sidf_admin_mode");
+      } catch (storageError) {
+        console.warn("Could not clear the local admin display flag:", storageError);
+      }
+      window.location.replace("../index.html");
+    } catch (error) {
+      console.error("Log out failed:", error);
+      this.disabled = false;
+      this.textContent = "Log Out";
+      showToast("Could not log out. Please try again.", "error");
+    }
   };
   
   // Close on outside click
@@ -3159,74 +3283,56 @@ window.sharePost = sharePost;
    CLEAN SAVE POST OVERRIDE (Fixes 409 Conflict)
    ========================================================= */
 
-window.savePost = savePost;
-
-// Hydrate save buttons on load
-async function hydrateSaveButtons() {
-  const btns = document.querySelectorAll('.save-btn[data-post-id]');
-  if (!btns.length) return;
-  const user = await getCurrentUser();
-  if (!user) return;
-  
-  const postIds = Array.from(btns).map(b => b.dataset.postId);
-  const { data: saves } = await _sb.from("saves").select("post_id").eq("user_id", user.id).in("post_id", postIds);
-  const savedSet = new Set((saves || []).map(s => s.post_id));
-  
-  btns.forEach(btn => {
-    if (savedSet.has(btn.dataset.postId)) {
-      btn.classList.add("saved");
-    } else {
-      btn.classList.remove("saved");
-    }
-  });
-}
-window.hydrateSaveButtons = hydrateSaveButtons;
-
-// Call it after the feed renders
-setTimeout(hydrateSaveButtons, 500);
-
 /* =========================================================
    FINAL SAVE POST LOGIC (Table: saves)
    ========================================================= */
 async function savePost(postId, btnElement) {
   if (!postId) return;
-  
-  // 1. OPTIMISTIC UI UPDATE
   const isSaved = btnElement && btnElement.classList.contains("saved");
   if (btnElement) {
-    if (isSaved) btnElement.classList.remove("saved");
-    else btnElement.classList.add("saved");
+    btnElement.disabled = true;
+    btnElement.classList.toggle("saved", !isSaved);
   }
 
-  // 2. SAVE TO DATABASE
   try {
     const user = await getCurrentUser();
-    if (!user) { window.location.href = "login.html"; return; }
+    if (!user) {
+      if (btnElement) btnElement.classList.toggle("saved", isSaved);
+      window.location.href = "login.html";
+      return;
+    }
     
-    const { data: existing } = await _sb.from("saves").select("*").eq("user_id", user.id).eq("post_id", postId).maybeSingle();
+    const { data: existing, error: lookupError } = await _sb.from("saves")
+      .select("post_id")
+      .eq("user_id", user.id)
+      .eq("post_id", postId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
 
     if (existing) {
-      // Unsave
-      await _sb.from("saves").delete().eq("user_id", user.id).eq("post_id", postId);
+      const { error } = await _sb.from("saves")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("post_id", postId);
+      if (error) throw error;
       if (btnElement) btnElement.classList.remove("saved");
       if (typeof showToast === "function") showToast("Post removed from saved", "info");
     } else {
-      // Save
-      await _sb.from("saves").insert({ user_id: user.id, post_id: postId });
+      const { error } = await _sb.from("saves").insert({ user_id: user.id, post_id: postId });
+      if (error) throw error;
       if (btnElement) btnElement.classList.add("saved");
       if (typeof showToast === "function") showToast("Post saved!", "success");
     }
-  } catch (e) { 
-    console.error("Save post failed:", e); 
-    // Revert UI on fail
-    if (btnElement) {
-      if (isSaved) btnElement.classList.add("saved");
-      else btnElement.classList.remove("saved");
+  } catch (error) {
+    console.error("Save post failed:", error);
+    if (btnElement) btnElement.classList.toggle("saved", isSaved);
+    if (typeof showToast === "function") {
+      showToast("Could not update saved post. Please try again.", "error");
     }
+  } finally {
+    if (btnElement) btnElement.disabled = false;
   }
 }
-window.savePost = savePost;
-
 window.savePost = savePost;
 
 // Hydrate save buttons on load
@@ -3237,7 +3343,14 @@ async function hydrateSaveButtons() {
   if (!user) return;
   
   const postIds = Array.from(btns).map(b => b.dataset.postId);
-  const { data: savesData } = await _sb.from("saves").select("post_id").eq("user_id", user.id).in("post_id", postIds);
+  const { data: savesData, error } = await _sb.from("saves")
+    .select("post_id")
+    .eq("user_id", user.id)
+    .in("post_id", postIds);
+  if (error) {
+    console.error("Could not load saved posts:", error);
+    return;
+  }
   const savedSet = new Set((savesData || []).map(s => s.post_id));
   
   btns.forEach(btn => {
@@ -3305,67 +3418,87 @@ window.castCommentVote = castCommentVote;
    INSTANT COMMENT VOTE (Color + Count)
    ========================================================= */
 function castCommentVote(commentId, voteType, authorId, authorUsername, btnElement) {
-  // 1. INSTANT UI UPDATE (Color + Count)
+  if (voteType !== "like" && voteType !== "dislike") return;
+
   const likeBtn = document.getElementById("like-btn-" + commentId);
   const dislikeBtn = document.getElementById("dislike-btn-" + commentId);
   const likeCountEl = document.getElementById("like-count-" + commentId);
   const dislikeCountEl = document.getElementById("dislike-count-" + commentId);
 
-  let currentLikes = parseInt(likeCountEl ? likeCountEl.textContent : "0") || 0;
-  let currentDislikes = parseInt(dislikeCountEl ? dislikeCountEl.textContent : "0") || 0;
+  const previousState = {
+    isLiked: likeBtn && likeBtn.classList.contains("voted-like"),
+    isDisliked: dislikeBtn && dislikeBtn.classList.contains("voted-dislike"),
+    likes: likeCountEl ? likeCountEl.textContent : null,
+    dislikes: dislikeCountEl ? dislikeCountEl.textContent : null
+  };
+  const currentLikes = parseInt(previousState.likes || "0", 10) || 0;
+  const currentDislikes = parseInt(previousState.dislikes || "0", 10) || 0;
 
-  const isLiked = likeBtn && likeBtn.classList.contains("voted-like");
-  const isDisliked = dislikeBtn && dislikeBtn.classList.contains("voted-dislike");
-
-  if (voteType === "like") {
-    if (isLiked) {
-      // Toggle OFF
-      if (likeBtn) likeBtn.classList.remove("voted-like");
-      currentLikes = Math.max(0, currentLikes - 1);
-    } else {
-      // Toggle ON
-      if (likeBtn) likeBtn.classList.add("voted-like");
-      if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
-      currentLikes++;
-      if (isDisliked) currentDislikes = Math.max(0, currentDislikes - 1);
+  if (voteType === "like" && previousState.isLiked) {
+    if (likeBtn) likeBtn.classList.remove("voted-like");
+    if (likeCountEl) likeCountEl.textContent = Math.max(0, currentLikes - 1);
+  } else if (voteType === "like") {
+    if (likeBtn) likeBtn.classList.add("voted-like");
+    if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
+    if (likeCountEl) likeCountEl.textContent = currentLikes + 1;
+    if (previousState.isDisliked && dislikeCountEl) {
+      dislikeCountEl.textContent = Math.max(0, currentDislikes - 1);
     }
-  } else if (voteType === "dislike") {
-    if (isDisliked) {
-      // Toggle OFF
-      if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
-      currentDislikes = Math.max(0, currentDislikes - 1);
-    } else {
-      // Toggle ON
-      if (dislikeBtn) dislikeBtn.classList.add("voted-dislike");
-      if (likeBtn) likeBtn.classList.remove("voted-like");
-      currentDislikes++;
-      if (isLiked) currentLikes = Math.max(0, currentLikes - 1);
+  } else if (previousState.isDisliked) {
+    if (dislikeBtn) dislikeBtn.classList.remove("voted-dislike");
+    if (dislikeCountEl) dislikeCountEl.textContent = Math.max(0, currentDislikes - 1);
+  } else {
+    if (dislikeBtn) dislikeBtn.classList.add("voted-dislike");
+    if (likeBtn) likeBtn.classList.remove("voted-like");
+    if (dislikeCountEl) dislikeCountEl.textContent = currentDislikes + 1;
+    if (previousState.isLiked && likeCountEl) {
+      likeCountEl.textContent = Math.max(0, currentLikes - 1);
     }
   }
 
-  // Update the DOM counts instantly
-  if (likeCountEl) likeCountEl.textContent = currentLikes;
-  if (dislikeCountEl) dislikeCountEl.textContent = currentDislikes;
+  function restorePreviousState() {
+    if (likeBtn) likeBtn.classList.toggle("voted-like", previousState.isLiked);
+    if (dislikeBtn) dislikeBtn.classList.toggle("voted-dislike", previousState.isDisliked);
+    if (likeCountEl && previousState.likes !== null) likeCountEl.textContent = previousState.likes;
+    if (dislikeCountEl && previousState.dislikes !== null) dislikeCountEl.textContent = previousState.dislikes;
+  }
 
-  // 2. SAVE IN BACKGROUND
+  const buttons = [likeBtn, dislikeBtn].filter(Boolean);
+  buttons.forEach(function(button) { button.disabled = true; });
   (async function() {
     try {
       const user = await getCurrentUser();
-      if (!user) return;
-      
-      const { data: existing } = await _sb.from("comment_votes").select("*").eq("user_id", user.id).eq("comment_id", commentId).maybeSingle();
+      if (!user) {
+        restorePreviousState();
+        alert("Please log in to vote.");
+        return;
+      }
+
+      const { data: existing, error: lookupError } = await _sb.from("comment_votes")
+        .select("id, vote_type")
+        .eq("user_id", user.id)
+        .eq("comment_id", commentId)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
 
       if (existing) {
         if (existing.vote_type === voteType) {
-          await _sb.from("comment_votes").delete().eq("id", existing.id);
+          const { error } = await _sb.from("comment_votes").delete().eq("id", existing.id);
+          if (error) throw error;
         } else {
-          await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
+          const { error } = await _sb.from("comment_votes").update({ vote_type: voteType }).eq("id", existing.id);
+          if (error) throw error;
         }
       } else {
-        await _sb.from("comment_votes").insert({ user_id: user.id, comment_id: commentId, vote_type: voteType });
+        const { error } = await _sb.from("comment_votes").insert({ user_id: user.id, comment_id: commentId, vote_type: voteType });
+        if (error) throw error;
       }
     } catch (e) {
       console.error("Background comment vote failed:", e);
+      restorePreviousState();
+      alert("Could not save vote: " + (e && e.message ? e.message : "Please check your connection and try again."));
+    } finally {
+      buttons.forEach(function(button) { button.disabled = false; });
     }
   })();
 }
@@ -3375,78 +3508,114 @@ window.castCommentVote = castCommentVote;
 /* =========================================================
    INSTANT POST VOTE (Color + Count)
    ========================================================= */
-function castVote(postId, voteType, authorId, authorUsername, btnElement) {
+async function castVote(postId, voteType, authorId, authorUsername, btnElement) {
+  if (voteType !== "agree" && voteType !== "disagree") return;
+
   const agreeBtn = document.getElementById("vote-agree-" + postId);
   const disagreeBtn = document.getElementById("vote-disagree-" + postId);
-  
   const likeCountEl = document.getElementById("like-count-" + postId);
   const dislikeCountEl = document.getElementById("dislike-count-" + postId);
 
-  let currentLikes = parseInt(likeCountEl ? likeCountEl.textContent : "0") || 0;
-  let currentDislikes = parseInt(dislikeCountEl ? dislikeCountEl.textContent : "0") || 0;
+  const previousState = {
+    agreeClass: agreeBtn && agreeBtn.classList.contains("voted-like"),
+    disagreeClass: disagreeBtn && disagreeBtn.classList.contains("voted-dislike"),
+    likes: likeCountEl ? likeCountEl.textContent : null,
+    dislikes: dislikeCountEl ? dislikeCountEl.textContent : null
+  };
+  const currentLikes = parseInt((previousState.likes || "0").replace(/,/g, ""), 10) || 0;
+  const currentDislikes = parseInt((previousState.dislikes || "0").replace(/,/g, ""), 10) || 0;
 
-  const isAgreed = agreeBtn && agreeBtn.classList.contains("voted-like");
-  const isDisagreed = disagreeBtn && disagreeBtn.classList.contains("voted-dislike");
-
-  // 1. INSTANT LOGIC
   if (voteType === "agree") {
-    if (isAgreed) {
-      // Remove Agree
+    if (previousState.agreeClass) {
       if (agreeBtn) agreeBtn.classList.remove("voted-like");
-      currentLikes = Math.max(0, currentLikes - 1);
+      if (likeCountEl) likeCountEl.textContent = formatNumber(Math.max(0, currentLikes - 1));
     } else {
-      // Add Agree, Remove Disagree
       if (agreeBtn) agreeBtn.classList.add("voted-like");
       if (disagreeBtn) disagreeBtn.classList.remove("voted-dislike");
-      currentLikes++;
-      if (isDisagreed) currentDislikes = Math.max(0, currentDislikes - 1);
+      if (likeCountEl) likeCountEl.textContent = formatNumber(currentLikes + 1);
+      if (previousState.disagreeClass && dislikeCountEl) {
+        dislikeCountEl.textContent = formatNumber(Math.max(0, currentDislikes - 1));
+      }
     }
-  } else if (voteType === "disagree") {
-    if (isDisagreed) {
-      // Remove Disagree
-      if (disagreeBtn) disagreeBtn.classList.remove("voted-dislike");
-      currentDislikes = Math.max(0, currentDislikes - 1);
-    } else {
-      // Add Disagree, Remove Agree
-      if (disagreeBtn) disagreeBtn.classList.add("voted-dislike");
-      if (agreeBtn) agreeBtn.classList.remove("voted-like");
-      currentDislikes++;
-      if (isAgreed) currentLikes = Math.max(0, currentLikes - 1);
+  } else if (previousState.disagreeClass) {
+    if (disagreeBtn) disagreeBtn.classList.remove("voted-dislike");
+    if (dislikeCountEl) dislikeCountEl.textContent = formatNumber(Math.max(0, currentDislikes - 1));
+  } else {
+    if (disagreeBtn) disagreeBtn.classList.add("voted-dislike");
+    if (agreeBtn) agreeBtn.classList.remove("voted-like");
+    if (dislikeCountEl) dislikeCountEl.textContent = formatNumber(currentDislikes + 1);
+    if (previousState.agreeClass && likeCountEl) {
+      likeCountEl.textContent = formatNumber(Math.max(0, currentLikes - 1));
     }
   }
 
-  // Update counts instantly
-  if (likeCountEl) likeCountEl.textContent = formatNumber(currentLikes);
-  if (dislikeCountEl) dislikeCountEl.textContent = formatNumber(currentDislikes);
+  function restorePreviousVoteState() {
+    if (agreeBtn) agreeBtn.classList.toggle("voted-like", previousState.agreeClass);
+    if (disagreeBtn) disagreeBtn.classList.toggle("voted-dislike", previousState.disagreeClass);
+    if (likeCountEl && previousState.likes !== null) likeCountEl.textContent = previousState.likes;
+    if (dislikeCountEl && previousState.dislikes !== null) dislikeCountEl.textContent = previousState.dislikes;
+  }
 
-  localStorage.removeItem("sidf_feed_cache");
+  const buttons = [agreeBtn, disagreeBtn].filter(Boolean);
+  buttons.forEach(function(button) { button.disabled = true; });
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      restorePreviousVoteState();
+      alert("Please log in to vote.");
+      return;
+    }
 
-  // 2. BACKGROUND DATABASE SYNC
-  (async function() {
-    try {
-      const user = await getCurrentUser();
-      if (!user) return;
-      const currentUsername = user.username || "user";
-      const { data: existing } = await _sb.from("votes").select("*").eq("user_id", user.id).eq("post_id", postId).maybeSingle();
+    const { data: existing, error: lookupError } = await _sb.from("votes")
+      .select("id, vote_type")
+      .eq("user_id", user.id)
+      .eq("post_id", postId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
 
-      if (existing) {
-        if (existing.vote_type === voteType) {
-          await _sb.from("votes").delete().eq("id", existing.id);
-        } else {
-          await _sb.from("votes").update({ vote_type: voteType }).eq("id", existing.id);
-        }
+    if (existing) {
+      if (existing.vote_type === voteType) {
+        const { error } = await _sb.from("votes").delete().eq("id", existing.id);
+        if (error) throw error;
       } else {
-        await _sb.from("votes").insert({ user_id: user.id, post_id: postId, vote_type: voteType });
-        if (authorId && authorId !== user.id) {
-          await createNotification({
-            userId: authorId, actorId: user.id, actorUsername: currentUsername,
-            type: "vote", postId: postId, commentId: null, preview: "voted on your post"
-          });
-        }
+        const { error } = await _sb.from("votes").update({ vote_type: voteType }).eq("id", existing.id);
+        if (error) throw error;
       }
-    } catch (e) { console.error(e); }
-  })();
+    } else {
+      const { error } = await _sb.from("votes").insert({ user_id: user.id, post_id: postId, vote_type: voteType });
+      if (error) throw error;
+    }
+
+    try {
+      localStorage.removeItem(POSTS_CACHE_KEY);
+      localStorage.removeItem("sidf_feed_cache");
+    } catch (cacheError) {
+      console.warn("Could not clear post caches after vote:", cacheError);
+    }
+
+    if (authorId && authorId !== user.id) {
+      try {
+        const currentUsername = user.username || "user";
+        await createNotification({
+          userId: authorId, actorId: user.id, actorUsername: currentUsername,
+          type: "vote", postId: postId, commentId: null, preview: "voted on your post"
+        });
+      } catch (notifError) {
+        console.warn("Notification failed (but vote was saved):", notifError);
+      }
+    }
+  } catch (e) {
+    console.error("VOTE SAVE FAILED:", e);
+    restorePreviousVoteState();
+    alert("Could not save vote: " + (e && e.message ? e.message : "Please check your connection and try again."));
+  } finally {
+    buttons.forEach(function(button) { button.disabled = false; });
+  }
 }
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
+window.castVote = castVote;
 window.castVote = castVote;
 window.castVote = castVote;
 window.castVote = castVote;

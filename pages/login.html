@@ -126,49 +126,66 @@
       btn.disabled = true;
       btn.textContent = mode === "login" ? "Logging in..." : "Creating account...";
 
-      let result;
-      if (mode === "login") {
-        result = await logIn(email, password);
-      } else {
-        result = await signUp(username, email, password);
-      }
-
-      btn.disabled = false;
-      btn.textContent = mode === "login" ? "Log In" : "Create Account";
-
-      if (!result.ok) {
-        errEl.textContent = result.error;
-        errEl.style.display = "block";
-        return;
-      }
-
-      if (result.needsConfirmation) {
-        okEl.innerHTML = "✅ Account created! Check your email to confirm, then <a href='login.html'>log in</a>.";
-        okEl.style.display = "block";
-        return;
-      }
-
       try {
-        const bannedCheck = await _sb.from("profiles")
-          .select("banned")
-          .eq("id", (await getCurrentUser()).id)
-          .single();
+        let result;
+        if (mode === "login") {
+          result = await logIn(email, password);
+        } else {
+          result = await signUp(username, email, password);
+        }
 
-        if (bannedCheck.data && bannedCheck.data.banned === true) {
-          await _sb.auth.signOut();
-          errEl.textContent = "🚫 Your account has been banned. You cannot log in.";
+        if (!result.ok) {
+          errEl.textContent = result.error;
           errEl.style.display = "block";
-          setTimeout(function() {
-            window.location.href = "banned.html";
-          }, 2000);
           return;
         }
-      } catch (e) {
-        console.warn("Ban check failed:", e);
-      }
 
-      const redirect = urlParams.get("redirect") || "home.html";
-      window.location.replace(redirect);
+        if (result.needsConfirmation) {
+          okEl.innerHTML = "✅ Account created! Check your email to confirm, then <a href='login.html'>log in</a>.";
+          okEl.style.display = "block";
+          return;
+        }
+
+        const user = await getCurrentUser();
+        if (user) {
+          const bannedCheck = await _sb.from("profiles")
+            .select("banned")
+            .eq("id", user.id)
+            .single();
+
+          if (bannedCheck.data && bannedCheck.data.banned === true) {
+            await logOut();
+            errEl.textContent = "🚫 Your account has been banned. You cannot log in.";
+            errEl.style.display = "block";
+            setTimeout(function() {
+              window.location.href = "banned.html";
+            }, 2000);
+            return;
+          }
+        }
+
+        const requestedRedirect = urlParams.get("redirect");
+        let redirect = new URL("home.html", window.location.href).href;
+        if (requestedRedirect) {
+          try {
+            const destination = new URL(requestedRedirect, window.location.href);
+            if ((destination.protocol === "http:" || destination.protocol === "https:")
+                && destination.origin === window.location.origin) {
+              redirect = destination.href;
+            }
+          } catch (error) {
+            console.warn("Ignoring invalid post-login redirect:", error);
+          }
+        }
+        window.location.replace(redirect);
+      } catch (error) {
+        console.error("Authentication failed:", error);
+        errEl.textContent = error.message || "Something went wrong. Please try again.";
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = mode === "login" ? "Log In" : "Create Account";
+      }
     }
 
     switchMode(mode);

@@ -18,7 +18,7 @@
     </div>
     <div class="nav-right">
       <a href="home.html" class="btn btn-outline">← All Categories</a>
-      <a href="create.html" class="btn btn-primary">+ Create Post</a>
+      <a href="create.html" class="btn btn-primary" aria-label="Create a post" title="Create a post">+ Create Post</a>
     </div>
   </nav>
 
@@ -76,7 +76,7 @@
       const postDetailEl = document.getElementById("postDetail");
 
       if (!post) {
-        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home —/a></div>';
+        postDetailEl.innerHTML = '<div class="empty-msg">Post not found. <a href="home.html">Go back to home</a></div>';
         return;
       }
 
@@ -207,7 +207,7 @@
           const label = "View " + hiddenReplies.length + " more repl" + (hiddenReplies.length === 1 ? "y" : "ies");
           toggleHTML =
             '<button class="view-replies-btn" id="toggle-' + comment.id + '" onclick="toggleChildren(\'' + comment.id + '\')">' +
-              '<span class="toggle-icon">—/span> ' + label +
+              '<span class="toggle-icon">+</span> ' + label +
             '</button>';
           childrenHTML += '<div class="comment-children" id="children-' + comment.id + '" style="display:none;">' +
             hiddenReplies.map(function(c) { return renderCommentNode(c, depth + 1); }).join("") +
@@ -250,7 +250,7 @@
         if (parent.classList.contains("comment-children") && parent.style.display === "none") {
           parent.style.display = "block";
           const toggleBtn = document.getElementById("toggle-" + parent.id.replace("children-", ""));
-          if (toggleBtn) toggleBtn.innerHTML = '<span class="toggle-icon">—/span> Hide replies';
+          if (toggleBtn) toggleBtn.innerHTML = '<span class="toggle-icon">−</span> Hide replies';
         }
         parent = parent.parentElement;
       }
@@ -290,12 +290,12 @@
       
       if (childrenEl.style.display === "none") {
         childrenEl.style.display = "block";
-        toggleBtn.innerHTML = '<span class="toggle-icon">—/span> Hide replies';
+        toggleBtn.innerHTML = '<span class="toggle-icon">−</span> Hide replies';
       } else {
         childrenEl.style.display = "none";
         const hiddenCount = childrenEl.children.length;
         const label = "View " + hiddenCount + " more repl" + (hiddenCount === 1 ? "y" : "ies");
-        toggleBtn.innerHTML = '<span class="toggle-icon">—/span> ' + label;
+        toggleBtn.innerHTML = '<span class="toggle-icon">+</span> ' + label;
       }
     }
 

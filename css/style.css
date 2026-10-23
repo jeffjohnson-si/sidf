@@ -1287,6 +1287,7 @@ a { text-decoration: none; color: inherit; }
 .nav-user-chip:hover {
   background: rgba(0, 87, 184, 0.15);
 }
+.nav-actions { display: none; }
 
 /* =========================================================
    PHASE 4 — Threaded Comments + Mentions
@@ -4172,3 +4173,705 @@ body.header-hidden .tabs-container {
 .nav-left { display: flex; align-items: center; }
 .nav-right { display: flex; gap: 10px; align-items: center; }
 .search-bar { padding: 8px 14px; border: 1px solid #ccc; border-radius: 20px; width: 220px; }
+
+/* Phone layouts are isolated here so desktop styling remains unchanged. */
+@media (max-width: 720px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  img,
+  video,
+  iframe {
+    max-width: 100%;
+  }
+
+  .navbar {
+    position: sticky !important;
+    top: 0 !important;
+    left: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 60px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .navbar .nav-left {
+    flex: 0 0 auto;
+  }
+
+  .navbar .nav-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .navbar .search-bar {
+    flex: 1 1 120px;
+    min-width: 0;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .navbar .btn {
+    max-width: 100%;
+    padding: 7px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .navbar .nav-user-chip,
+  .navbar .nav-auth-block {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .home-container,
+  .category-container,
+  .post-container,
+  .profile-container,
+  .search-page-container,
+  .admin-container,
+  .create-container,
+  .auth-container,
+  .banned-container,
+  .trending-preview {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .home-page .navbar {
+    height: 128px !important;
+    min-height: 128px;
+    align-content: center;
+  }
+
+  .home-page .navbar .nav-right {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+    gap: 6px;
+  }
+
+  .home-page .navbar .search-bar {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .home-page .navbar .nav-auth-block {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .home-page .navbar .nav-user-chip span {
+    max-width: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home-page .navbar .nav-auth-block .btn {
+    padding: 6px 7px;
+    font-size: 10px;
+  }
+
+  .home-page .tabs-container {
+    position: fixed !important;
+    top: 128px !important;
+    left: 0 !important;
+    right: 0;
+    width: 100% !important;
+    max-width: 100%;
+  }
+
+  .home-page .category-tabs-home,
+  .home-page .sort-tabs {
+    width: 100%;
+    height: 42px;
+    padding: 6px 12px;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+
+  .home-page .category-tabs-home::-webkit-scrollbar,
+  .home-page .sort-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .home-page .cat-tab,
+  .home-page .sort-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .home-page .home-container {
+    padding-top: 112px !important;
+  }
+
+  .post-card,
+  .fb-style.post-card,
+  .report-card,
+  .user-card,
+  .banned-user-card,
+  .trending-item {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .fb-post-header {
+    min-width: 0;
+    padding: 10px 12px;
+  }
+
+  .fb-post-header-left,
+  .fb-post-header-info {
+    min-width: 0;
+  }
+
+  .fb-post-author,
+  .fb-post-title,
+  .fb-post-content,
+  .comment-text,
+  .report-details,
+  .report-content-preview {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .fb-post-actions {
+    gap: 2px;
+    padding: 6px 8px !important;
+    flex-wrap: nowrap;
+  }
+
+  .fb-post-actions .fb-action-btn {
+    min-width: 40px !important;
+    max-width: 25%;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    flex: 1 1 0;
+  }
+
+  .fb-post-actions .fb-action-btn svg {
+    flex: 0 0 auto;
+  }
+
+  .comment-children {
+    margin-left: 8px;
+    padding-left: 8px;
+  }
+
+  .comment,
+  .comment-form {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .comment-actions,
+  .reply-actions,
+  .banned-user-actions,
+  .report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .comment-vote-btn {
+    min-width: 40px;
+  }
+
+  .category-tabs,
+  .admin-tabs,
+  .search-tabs,
+  .profile-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .category-tabs::-webkit-scrollbar,
+  .admin-tabs::-webkit-scrollbar,
+  .search-tabs::-webkit-scrollbar,
+  .profile-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .category-tabs > *,
+  .admin-tabs > *,
+  .search-tabs > *,
+  .profile-tabs > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .auth-container {
+    padding-top: 24px;
+    padding-bottom: 24px;
+  }
+
+  .auth-box,
+  .banned-box,
+  .create-form {
+    width: 100%;
+    max-width: 100%;
+    padding: 22px 16px;
+  }
+
+  .stats-bar {
+    justify-content: center;
+    gap: 6px;
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .trending-item {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .trending-item > p {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .trend-votes {
+    flex: 1 1 100%;
+    text-align: left;
+    white-space: normal;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  body:not(.home-page) .navbar .nav-left {
+    order: 0;
+    flex: 0 0 auto;
+  }
+
+  body:not(.home-page) .navbar .nav-right {
+    order: 1;
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  .navbar .nav-right > a,
+  .navbar .nav-right > button {
+    flex: 0 1 auto;
+  }
+
+  .nav-auth-block {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .nav-user-chip span,
+  .user-label {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .page-title,
+  .category-header h1,
+  .admin-container > .page-title {
+    font-size: 22px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .post-container,
+  .category-container,
+  .search-page-container,
+  .profile-container,
+  .admin-container,
+  .create-container {
+    padding-top: 20px;
+    padding-bottom: 24px;
+  }
+
+  .post-container .post-card {
+    margin-bottom: 20px;
+  }
+
+  .post-content-full,
+  .post-content-preview,
+  .comment-text,
+  .profile-bio,
+  .banned-message,
+  .banned-reasons,
+  .report-details,
+  .report-content-inner {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .comment-meta {
+    gap: 4px 8px;
+  }
+
+  .comment-author {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .comment-form button,
+  .create-submit,
+  .auth-submit {
+    min-height: 44px;
+  }
+
+  .create-form {
+    gap: 2px;
+  }
+
+  .create-form select,
+  .create-form input,
+  .create-form textarea,
+  #authForm input,
+  #adminLoginForm input,
+  .field-group input,
+  .field-group textarea,
+  .banned-appeal textarea {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .image-upload-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .image-upload-hint {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .image-preview-wrap img,
+  #imagePreview {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .profile-header,
+  .profile-info-bottom {
+    min-width: 0;
+  }
+
+  .profile-stats-row {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+
+  .profile-info-bottom > div,
+  .profile-info-bottom .btn {
+    max-width: 100%;
+  }
+
+  .admin-tabs {
+    padding-bottom: 6px;
+  }
+
+  .report-card {
+    padding: 14px;
+  }
+
+  .report-header,
+  .report-actions,
+  .banned-user-actions {
+    min-width: 0;
+  }
+
+  .report-actions .btn,
+  .banned-user-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .banned-container {
+    min-height: auto;
+    padding-top: 24px;
+    padding-bottom: 24px;
+  }
+
+  .banned-box {
+    padding: 24px 16px;
+    border-radius: 14px;
+  }
+
+  .banned-reasons {
+    padding: 16px;
+  }
+
+  .user-card {
+    min-width: 0;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .user-card-info {
+    overflow-wrap: anywhere;
+  }
+
+  .footer {
+    overflow-wrap: anywhere;
+  }
+
+  .navbar .nav-user-chip {
+    width: 38px;
+    height: 38px;
+    padding: 3px;
+    justify-content: center;
+    flex: 0 0 38px;
+  }
+
+  .navbar .nav-user-chip > span {
+    display: none;
+  }
+
+  .navbar .nav-user-chip .avatar,
+  .navbar .nav-user-chip .avatar-sm {
+    flex: 0 0 auto;
+  }
+
+  .navbar .nav-logout {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    padding: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    border-radius: 50%;
+  }
+
+  .navbar .nav-logout svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+  }
+
+  .navbar .nav-logout span {
+    display: none;
+  }
+
+  .navbar .nav-right > a[href="create.html"] {
+    display: none;
+  }
+
+  .navbar .nav-user-chip,
+  .navbar .nav-logout {
+    display: none;
+  }
+
+  .navbar .nav-actions {
+    position: fixed;
+    z-index: 1100;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: block;
+  }
+
+  .nav-actions-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #0057B8;
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    font-family: inherit;
+    font-size: 34px;
+    font-weight: 300;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .nav-actions-toggle svg {
+    width: 28px;
+    height: 28px;
+    stroke: currentColor;
+    transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .nav-actions-toggle[aria-expanded="true"] svg {
+    transform: rotate(135deg);
+  }
+
+  .nav-actions-toggle:hover,
+  .nav-actions-toggle:focus-visible {
+    background: #003d75;
+  }
+
+  .nav-actions-menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  .nav-actions-menu[hidden] {
+    display: none;
+  }
+
+  .nav-actions-menu a,
+  .nav-actions-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+  }
+
+  .nav-actions-menu svg {
+    width: 22px;
+    height: 22px;
+    stroke: currentColor;
+  }
+
+  .nav-actions-menu a:hover,
+  .nav-actions-menu button:hover {
+    transform: translateY(-2px);
+  }
+
+  .nav-actions-menu a:hover,
+  .nav-actions-menu button:hover,
+  .nav-actions-menu a:focus-visible,
+  .nav-actions-menu button:focus-visible {
+    background: rgba(0, 87, 184, 0.08);
+    color: var(--si-blue);
+  }
+
+  .nav-actions-menu button {
+    color: #b42318;
+  }
+
+  .nav-actions-menu button:hover,
+  .nav-actions-menu button:focus-visible {
+    background: rgba(180, 35, 24, 0.08);
+    color: #b42318;
+  }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .nav-actions-toggle svg,
+  .nav-actions-menu a,
+  .nav-actions-menu button {
+    transition: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .navbar {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .navbar .sidf-logo {
+    font-size: 17px;
+  }
+
+  .navbar .btn {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .home-page .navbar .nav-right {
+    gap: 4px;
+  }
+
+  .home-page .navbar .search-bar {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .fb-post-actions .fb-action-btn {
+    min-width: 36px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+
+  body:not(.home-page) .navbar {
+    gap: 4px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  body:not(.home-page) .navbar .nav-right {
+    gap: 4px;
+  }
+
+  .post-container,
+  .category-container,
+  .profile-container,
+  .search-page-container,
+  .admin-container,
+  .create-container {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .auth-box,
+  .create-form,
+  .banned-box {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .comment-children {
+    margin-left: 4px;
+    padding-left: 6px;
+  }
+}

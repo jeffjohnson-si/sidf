@@ -18,7 +18,7 @@
     </div>
     <div class="nav-right">
       <a href="home.html" class="btn btn-outline">← All Categories</a>
-      <a href="create.html" class="btn btn-primary">+ Create Post</a>
+      <a href="create.html" class="btn btn-primary" aria-label="Create a post" title="Create a post">+ Create Post</a>
     </div>
   </nav>
 
@@ -62,13 +62,13 @@
       if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
 
       if (!username) {
-        container.innerHTML = '<div class="empty-msg">No user specified. <a href="home.html">Go home —/a></div>';
+        container.innerHTML = '<div class="empty-msg">No user specified. <a href="home.html">Go home</a></div>';
         return;
       }
 
       currentProfile = await getUserProfileByName(username);
       if (!currentProfile) {
-        container.innerHTML = '<div class="empty-msg">User <strong>@' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home —/a></div>';
+        container.innerHTML = '<div class="empty-msg">User <strong>@' + escapeHTML(username) + '</strong> not found. <a href="home.html">Go home</a></div>';
         return;
       }
 
@@ -189,7 +189,8 @@
 
       const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
       
-      let imageHTML = post.image_url ? '<img src="' + post.image_url + '" class="fb-post-image" alt="Post image">' : "";
+      const imageUrl = safeImageUrl(post.image_url);
+      let imageHTML = imageUrl ? '<img src="' + escapeHTML(imageUrl) + '" class="fb-post-image" alt="Post image" loading="lazy" decoding="async">' : "";
       let contentPreview = "";
       if (post.content && post.content.trim()) {
         const plain = post.content.replace(/[#*_>\\-]/g, "").trim();
@@ -224,8 +225,9 @@
           '<button class="fb-action-btn ' + (myVote === 'disagree' ? 'voted-dislike' : '') + '" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
           '</button>' +
-          '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
+          '<button class="fb-action-btn" style="padding: 8px 12px; border-radius: 20px; width: auto; min-width: 56px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px;" aria-label="' + formatNumber(post.comments_count || 0) + ' comments" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +
+            '<span>' + formatNumber(post.comments_count || 0) + '</span>' +
           '</button>' +
           '<button class="fb-action-btn" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); showShareModal(\'' + post.id + '\', \'' + escapeHTML(post.title).replace(/'/g, "\\'") + '\')">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>' +
