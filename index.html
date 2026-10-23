@@ -45,11 +45,11 @@
     <a href="pages/login.html" class="btn btn-large">See What's Trending</a>
   </header>
   <div class="stats-bar" id="landingStatsBar" style="max-width: 800px; margin: 40px auto 0 auto; justify-content: center; background: transparent; border: none; box-shadow: none; gap: 20px; font-size: 16px;">
-    <span class="stats-item"><span id="statPostsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> posts</span>
+    <span class="stats-item" aria-label="Posts"><span class="landing-stat-icon" id="statPostsIcon" aria-hidden="true"></span><span id="statPostsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span></span>
     <span class="stats-sep" style="font-size: 20px; color: #ccc;">·</span>
-    <span class="stats-item"><span id="statCommentsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> comments</span>
+    <span class="stats-item" aria-label="Comments"><span class="landing-stat-icon" id="statCommentsIcon" aria-hidden="true"></span><span id="statCommentsLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span></span>
     <span class="stats-sep" style="font-size: 20px; color: #ccc;">·</span>
-    <span class="stats-item"><span id="statUsersLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span> members</span>
+    <span class="stats-item" aria-label="Members"><span class="landing-stat-icon" id="statUsersIcon" aria-hidden="true"></span><span id="statUsersLanding" style="color: #0057B8; font-weight: 800; font-size: 20px;">—</span></span>
   </div>
 
 
@@ -138,6 +138,10 @@
   
   
   // Load Landing Stats
+  document.getElementById("statPostsIcon").innerHTML = Icons.news;
+  document.getElementById("statCommentsIcon").innerHTML = Icons.comment;
+  document.getElementById("statUsersIcon").innerHTML = Icons.user;
+
   async function loadLandingStats() {
     try {
       const [posts, comments, users] = await Promise.all([

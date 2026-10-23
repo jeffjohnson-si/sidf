@@ -1445,6 +1445,8 @@ a { text-decoration: none; color: inherit; }
 }
 .stats-item { display: inline-flex; align-items: center; gap: 4px; }
 .stats-item span { color: var(--si-blue); font-weight: 800; }
+.landing-stat-icon { display: inline-flex; align-items: center; }
+.landing-stat-icon svg { width: 20px; height: 20px; stroke: #0057B8; }
 .stats-dot { color: var(--text-muted); }
 
 /* Category tabs (pill row) */
@@ -3755,6 +3757,7 @@ button
   display: flex; flex-direction: column; background: #fff; border-radius: 8px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.1); margin-bottom: 16px; border: 1px solid #e4e6eb;
   padding: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .fb-post-header { display: flex; align-items: center; padding: 12px 16px; }
 .fb-post-header-info { display: flex; flex-direction: column; margin-left: 10px; }
@@ -3897,6 +3900,49 @@ button
 .fb-post-header-left {
   display: flex;
   align-items: center;
+  min-width: 0;
+}
+.fb-post-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.post-owner-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.post-owner-btn {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #65676B;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.post-owner-btn:hover {
+  background: #f0f2f5;
+  color: #0057B8;
+}
+.post-owner-btn.post-owner-delete:hover {
+  color: #d93025;
+}
+.post-owner-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .save-btn {
   background: transparent;
@@ -3909,6 +3955,8 @@ button
   align-items: center;
   justify-content: center;
   transition: none !important;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 .save-btn:hover {
   background: #f0f2f5;

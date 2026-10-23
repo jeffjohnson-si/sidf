@@ -31,13 +31,22 @@ function categoryBadge(catKey) {
 }
 
 /* ---------- AUTH ---------- */
-let _cachedUser = null;
-  async function getCurrentUser() {
-    if (_cachedUser !== null) return _cachedUser;
-    const { data } = await _sb.auth.getUser();
-    _cachedUser = data ? data.user : null;
-    return _cachedUser;
+let _cachedUser;
+let _currentUserRequest = null;
+async function getCurrentUser() {
+  if (_cachedUser !== undefined) return _cachedUser;
+  if (!_currentUserRequest) {
+    _currentUserRequest = _sb.auth.getUser()
+      .then(function(result) {
+        _cachedUser = result.data ? result.data.user : null;
+        return _cachedUser;
+      })
+      .finally(function() {
+        _currentUserRequest = null;
+      });
   }
+  return _currentUserRequest;
+}
 
 async function getUserProfile() {
   const user = await getCurrentUser();
@@ -61,21 +70,21 @@ async function signUp(username, email, password) {
     }
   });
   if (error) return { ok: false, error: error.message };
-  _cachedUser = null;
+  _cachedUser = undefined;
   return { ok: true, needsConfirmation: !data.session };
 }
 
 async function logIn(email, password) {
   const { error } = await _sb.auth.signInWithPassword({ email: email, password: password });
   if (error) return { ok: false, error: error.message };
-  _cachedUser = null;
+  _cachedUser = undefined;
   return { ok: true };
 }
 
 async function logOut() {
   const { error } = await _sb.auth.signOut();
   if (error) throw error;
-  _cachedUser = null;
+  _cachedUser = undefined;
 }
 
 /* ---------- POSTS ---------- */
@@ -269,6 +278,27 @@ async function addComment(postId, authorId, authorUsername, text) {
 
 /* ---------- DELETE ---------- */
 async function deletePost(postId) {
+  const user = await getCurrentUser();
+  if (!user) return false;
+
+  const { data: post, error: lookupError } = await _sb.from("posts")
+    .select("author_id")
+    .eq("id", postId)
+    .maybeSingle();
+  if (lookupError) {
+    console.error("Could not verify post ownership:", lookupError);
+    alert("Could not verify post ownership. Please try again.");
+    return false;
+  }
+  if (!post) {
+    alert("Post not found.");
+    return false;
+  }
+  if (post.author_id !== user.id) {
+    alert("You can only delete your own posts.");
+    return false;
+  }
+
   const confirmed = await showConfirm({
     title: "Delete Post",
     message: "Are you sure you want to delete this post? This cannot be undone.",
@@ -276,8 +306,26 @@ async function deletePost(postId) {
     confirmStyle: "danger"
   });
   if (!confirmed) return false;
-  const { error } = await _sb.from("posts").delete().eq("id", postId);
-  if (error) { console.error(error); alert("Could not delete post: " + error.message); return false; }
+  const { data: deleted, error } = await _sb.from("posts")
+    .delete()
+    .eq("id", postId)
+    .eq("author_id", user.id)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    console.error("Post delete failed:", error);
+    alert("Could not delete post: " + error.message);
+    return false;
+  }
+  if (!deleted) {
+    alert("Post was not deleted. You may no longer have permission to delete it.");
+    return false;
+  }
+  try {
+    localStorage.removeItem("sidf_feed_cache");
+  } catch (error) {
+    console.warn("Could not clear cached feed after deleting post:", error);
+  }
   return true;
 }
 
@@ -299,6 +347,10 @@ async function handleDeletePost(postId, event) {
   const ok = await deletePost(postId);
   if (ok) {
     const card = document.querySelector('.post-card[data-post-id="' + postId + '"]');
+    if (card && card.closest("#postDetail")) {
+      window.location.replace("home.html");
+      return;
+    }
     if (card) card.remove();
   }
 }
@@ -335,7 +387,14 @@ function timeAgo(ts) {
   return Math.floor(s / 86400) + "d ago";
 }
 
+function handlePostCardClick(event, postId) {
+  if (event.target.closest("a, button, input, select, textarea, [contenteditable='true']")) return;
+  window.location.href = "post.html?id=" + encodeURIComponent(postId);
+}
+
 async function renderPostCard(post, commentCount, myVote, followedIds) {
+  const currentUser = await getCurrentUser();
+  const ownerActions = buildPostOwnerActions(post, currentUser && currentUser.id);
   const score = post.votes || 0;
   let scoreClass = "";
   if (score > 0) scoreClass = "voted-like";
@@ -363,7 +422,7 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
     contentPreview = '<div class="fb-post-content">' + escapeHTML(plain.substring(0, 300)) + (plain.length > 300 ? '... <span style="color:#1877F2;font-weight:600;">See more</span>' : '') + '</div>';
   }
 
-  return '<div class="post-card fb-style" onclick="window.location.href=\'post.html?id=' + post.id + '\'">' +
+  return '<div class="post-card fb-style" data-post-id="' + escapeHTML(post.id) + '" onclick="handlePostCardClick(event, \'' + escapeHTML(post.id) + '\')">' +
     '<div class="fb-post-header">' +
       '<div class="fb-post-header-left">' +
         '<a href="profile.html?u=' + encodeURIComponent(post.author_username) + '" onclick="event.stopPropagation();">' + avatar + '</a>' +
@@ -372,9 +431,11 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
           '<span class="fb-post-meta">' + timeAgo(post.created_at) + ' · r/' + cat.title + '</span>' +
         '</div>' +
       '</div>' +
-      '<button class="save-btn" id="save-btn-' + post.id + '" data-post-id="' + post.id + '" onclick="event.stopPropagation(); savePost(\'' + post.id + '\', this)">' +
+      '<div class="fb-post-header-actions">' +
+      ownerActions +
+      '<button class="save-btn" id="save-btn-' + escapeHTML(post.id) + '" data-post-id="' + escapeHTML(post.id) + '" aria-label="Save post" title="Save post" onclick="event.stopPropagation(); savePost(\'' + escapeHTML(post.id) + '\', this)">' +
         '<svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>' +
-      '</button>' +
+      '</button></div>' +
     '</div>' +
     
     '<div style="padding: 0 16px 12px 16px;">' +
@@ -401,6 +462,19 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>' +
       '</button>' +
     '</div>' +
+  '</div>';
+}
+
+function buildPostOwnerActions(post, currentUserId) {
+  if (!post || !currentUserId || post.author_id !== currentUserId) return "";
+  const postId = escapeHTML(post.id);
+  return '<div class="post-owner-actions">' +
+    '<button class="post-owner-btn" type="button" aria-label="Edit post" title="Edit post" onclick="event.stopPropagation(); openEditModal(\'' + postId + '\', event)">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>' +
+    '</button>' +
+    '<button class="post-owner-btn post-owner-delete" type="button" aria-label="Delete post" title="Delete post" onclick="event.stopPropagation(); handleDeletePost(\'' + postId + '\', event)">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>' +
+    '</button>' +
   '</div>';
 }
 async function renderPostList(posts, containerId) {
@@ -573,6 +647,7 @@ window.getComments      = getComments;
 window.addComment       = addComment;
 window.escapeHTML       = escapeHTML;
 window.timeAgo          = timeAgo;
+window.handlePostCardClick = handlePostCardClick;
 window.renderPostCard   = renderPostCard;
 window.renderPostList   = renderPostList;
 window.handleVote       = handleVote;
@@ -1768,15 +1843,29 @@ window.fuzzyMatchUser = fuzzyMatchUser;
    ========================================================= */
 
 async function updatePost(postId, updates) {
-  const user = await getUserProfile();
-  if (!user) return { ok: false, error: "Not logged in" };
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Please log in to edit this post." };
 
-  const { data: post } = await _sb.from("posts")
+  if (updates.title !== undefined) {
+    const title = updates.title.trim();
+    if (title.length < 4 || title.length > 140) {
+      return { ok: false, error: "Title must be between 4 and 140 characters." };
+    }
+  }
+  if (updates.category !== undefined && !CATEGORIES[updates.category]) {
+    return { ok: false, error: "Please select a valid category." };
+  }
+
+  const { data: post, error: lookupError } = await _sb.from("posts")
     .select("author_id")
     .eq("id", postId)
-    .single();
-  if (!post) return { ok: false, error: "Post not found" };
-  if (post.author_id !== user.id) return { ok: false, error: "Not your post" };
+    .maybeSingle();
+  if (lookupError) {
+    console.error("Could not verify post ownership:", lookupError);
+    return { ok: false, error: "Could not verify post ownership. Please try again." };
+  }
+  if (!post) return { ok: false, error: "Post not found." };
+  if (post.author_id !== user.id) return { ok: false, error: "You can only edit your own posts." };
 
   const payload = {};
   if (updates.title !== undefined) payload.title = updates.title.trim();
@@ -1786,13 +1875,22 @@ async function updatePost(postId, updates) {
 
   payload.edited_at = new Date().toISOString();
 
-  const { error } = await _sb.from("posts")
+  const { data: updated, error } = await _sb.from("posts")
     .update(payload)
-    .eq("id", postId);
+    .eq("id", postId)
+    .eq("author_id", user.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     console.error("Edit failed:", error);
     return { ok: false, error: error.message };
+  }
+  if (!updated) return { ok: false, error: "Post could not be updated. Please try again." };
+  try {
+    localStorage.removeItem("sidf_feed_cache");
+  } catch (cacheError) {
+    console.warn("Could not clear cached feed after editing post:", cacheError);
   }
   return { ok: true };
 }
@@ -1803,13 +1901,19 @@ window.updatePost = updatePost;
    EDIT POST MODAL
    ========================================================= */
 
-async function openEditModal(postId) {
+async function openEditModal(postId, event) {
+  if (event) event.stopPropagation();
   const existing = document.getElementById("editPostModal");
   if (existing) existing.remove();
 
   const post = await getPost(postId);
   if (!post) {
-    alert("Post not found");
+    alert("Could not load this post. It may have been deleted.");
+    return;
+  }
+  const user = await getCurrentUser();
+  if (!user || post.author_id !== user.id) {
+    alert("You can only edit your own posts.");
     return;
   }
 
@@ -1939,6 +2043,16 @@ async function saveEdit(postId) {
     errEl.style.display = "block";
     return;
   }
+  if (title.length > 140) {
+    errEl.textContent = "Title must be 140 characters or fewer.";
+    errEl.style.display = "block";
+    return;
+  }
+  if (!CATEGORIES[category]) {
+    errEl.textContent = "Please select a valid category.";
+    errEl.style.display = "block";
+    return;
+  }
 
   saveBtn.disabled = true;
   saveBtn.textContent = "Saving...";
@@ -1981,6 +2095,7 @@ async function saveEdit(postId) {
 
 window.closeEditModal = closeEditModal;
 window.saveEdit = saveEdit;
+window.openEditModal = openEditModal;
 window.removeEditImage = removeEditImage;
 
 /* =========================================================
