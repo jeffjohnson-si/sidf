@@ -415,7 +415,7 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
   const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
   
   const imageUrl = safeImageUrl(post.image_url);
-  let imageHTML = imageUrl ? '<img src="' + escapeHTML(imageUrl) + '" class="fb-post-image" alt="Post image" loading="lazy" decoding="async">' : "";
+  let imageHTML = imageUrl ? '<img src="' + escapeHTML(imageUrl) + '" class="fb-post-image" alt="Post image" loading="lazy" decoding="async" role="button" tabindex="0" title="View full image" onclick="event.stopPropagation(); openLightbox(this.src)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();event.stopPropagation();openLightbox(this.src)}">' : "";
   let contentPreview = "";
   if (post.content && post.content.trim()) {
     const plain = post.content.replace(/[#*_>\\-]/g, "").trim();
@@ -1465,7 +1465,9 @@ window.deleteImage = deleteImage;
 
 /* ---------- LIGHTBOX ---------- */
 function openLightbox(url) {
-  const safeUrl = safeImageUrl(url);
+  const safeUrl = typeof url === "string" && /^data:image\/(jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(url)
+    ? url
+    : safeImageUrl(url);
   if (!safeUrl) return;
   var overlay = document.createElement('div');
   overlay.className = 'lightbox-overlay';

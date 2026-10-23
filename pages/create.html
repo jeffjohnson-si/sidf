@@ -54,7 +54,7 @@
           <span class="image-upload-hint">Max 5 MB · JPG, PNG, GIF, WebP</span>
         </div>
         <div class="image-preview-wrap" id="imagePreviewWrap" style="display:none;">
-          <img id="imagePreview" src="" alt="Preview">
+          <img id="imagePreview" class="image-preview" src="" alt="Selected post image preview" role="button" tabindex="0" title="View full image preview" aria-label="View full image preview">
           <button type="button" class="image-remove-btn" id="removeImageBtn">✕ Remove</button>
         </div>
 
@@ -103,11 +103,26 @@
       if (!pickBtn || !fileInput) return;
 
       pickBtn.addEventListener("click", function() { fileInput.click(); });
+      previewImg.addEventListener("click", function() {
+        if (previewImg.src) openLightbox(previewImg.src);
+      });
+      previewImg.addEventListener("keydown", function(e) {
+        if ((e.key === "Enter" || e.key === " ") && previewImg.src) {
+          e.preventDefault();
+          openLightbox(previewImg.src);
+        }
+      });
 
       fileInput.addEventListener("change", function(e) {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
 
+        const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+        if (!allowedTypes.includes(file.type)) {
+          alert("Only JPG, PNG, GIF, or WebP images are allowed");
+          fileInput.value = "";
+          return;
+        }
         if (file.size > 5 * 1024 * 1024) {
           alert("Image must be under 5 MB");
           fileInput.value = "";
@@ -121,6 +136,14 @@
           previewImg.src = ev.target.result;
           previewWrap.style.display = "block";
           pickBtn.textContent = "Change Image";
+        };
+        reader.onerror = function() {
+          selectedImageFile = null;
+          fileInput.value = "";
+          previewImg.src = "";
+          previewWrap.style.display = "none";
+          pickBtn.textContent = "Choose Image";
+          alert("Could not preview this image. Please choose another file.");
         };
         reader.readAsDataURL(file);
       });
