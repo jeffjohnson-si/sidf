@@ -86,27 +86,17 @@
     async function loadTrending() {
       const container = document.getElementById("landingTrending");
       try {
-        // 1. Fetch posts and all comments
-        const [allPosts, commentsData] = await Promise.all([
-          getPosts(),
-          _sb.from("comments").select("post_id")
-        ]);
-
-        // 2. Count comments per post
-        const commentCounts = {};
-        if (commentsData.data) {
-          commentsData.data.forEach(function(c) {
-            commentCounts[c.post_id] = (commentCounts[c.post_id] || 0) + 1;
-          });
-        }
-
-        // 3. Attach comment counts to posts
-        allPosts.forEach(function(p) {
-          p.comments_count = commentCounts[p.id] || 0;
-        });
-
-        // 4. Sort by the new trending algorithm and take top 5
-        const trendingPosts = sortPosts(allPosts, "trending").slice(0, 5);
+        const allPosts = await getPosts();
+        const trendingPosts = allPosts
+          .slice()
+          .sort(function(a, b) {
+            const aTotalVotes = (a.likes_count || 0) + (a.dislikes_count || 0);
+            const bTotalVotes = (b.likes_count || 0) + (b.dislikes_count || 0);
+            if (bTotalVotes !== aTotalVotes) return bTotalVotes - aTotalVotes;
+            if ((b.votes || 0) !== (a.votes || 0)) return (b.votes || 0) - (a.votes || 0);
+            return new Date(b.created_at) - new Date(a.created_at);
+          })
+          .slice(0, 5);
 
         if (!trendingPosts.length) {
           container.innerHTML = '<p class="empty-msg">No posts yet. <a href="pages/login.html?mode=signup" style="color:var(--si-blue);">Be the first to post →</a></p>';
@@ -117,16 +107,10 @@
           const cat = CATEGORIES[p.category] || { title: p.category, icon: null };
           const iconSvg = cat.icon && Icons[cat.icon] ? Icons[cat.icon] : "";
           
-          // Determine vote color and arrow
-          let voteColor = "#E74C3C"; // Default Red
-          let arrow = "▼"; // Default Down
-          if (p.votes > 0) { voteColor = "#00A651"; arrow = "▲"; } // Green Up
-          if (p.votes === 0) { voteColor = "#7F8C8D"; arrow = "•"; } // Gray Neutral
-          
           return '<div class="trending-item landing-locked" onclick="window.location.href=\'pages/login.html\'" style="cursor:pointer;">' +
             '<span class="trend-tag">' + iconSvg + ' r/' + cat.title + '</span>' +
             '<p style="flex:1;">' + escapeHTML(p.title) + '</p>' +
-            '<span class="trend-votes" style="color: ' + voteColor + '; font-weight: bold; white-space: nowrap;">' + arrow + ' ' + p.votes + ' votes · ' + p.comments_count + ' comments</span>' +
+            '<span class="trend-votes" style="font-weight: bold; white-space: nowrap;"><span style="color:#00A651;">▲ ' + (p.likes_count || 0) + ' likes</span> · <span style="color:#E74C3C;">▼ ' + (p.dislikes_count || 0) + ' dislikes</span> · ' + (p.comments_count || 0) + ' comments</span>' +
           '</div>';
         }).join("");
       } catch (e) {
