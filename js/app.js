@@ -55,17 +55,28 @@ async function getUserProfile() {
   return data ? { id: user.id, username: data.username, email: user.email, avatar_url: data.avatar_url, display_name: data.display_name } : null;
 }
 
-async function signUp(username, email, password) {
+async function signUp(displayName, username, email, password) {
+  const normalizedDisplayName = (displayName || "").trim().replace(/\s+/g, " ");
+  if (!/^[\p{L}]+(?: [\p{L}]+)*$/u.test(normalizedDisplayName)) {
+    return { ok: false, error: "Name can contain letters and spaces only." };
+  }
+  if (normalizedDisplayName.length > 40) {
+    return { ok: false, error: "Name must be 40 characters or fewer." };
+  }
+
   const normalizedUsername = (username || "").trim().toLowerCase();
   if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
     return { ok: false, error: "Username must be 3-30 characters and use only letters, numbers, or underscores." };
+  }
+  if (typeof password !== "string" || password.length < 8) {
+    return { ok: false, error: "Password must be at least 8 characters." };
   }
 
   const { data, error } = await _sb.auth.signUp({
     email: email,
     password: password,
     options: {
-      data: { username: normalizedUsername },
+      data: { username: normalizedUsername, display_name: normalizedDisplayName },
       emailRedirectTo: new URL("home.html", window.location.href).href
     }
   });

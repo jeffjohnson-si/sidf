@@ -53,13 +53,24 @@
         <label for="email">Email</label>
         <input type="email" id="email" placeholder="you@example.com" required>
 
+        <div id="displayNameWrap" style="display:none;">
+          <label for="displayName">Name</label>
+          <input type="text" id="displayName" placeholder="e.g. Jefferson Johnson" maxlength="40" autocomplete="name">
+          <small>Use letters and spaces only.</small>
+        </div>
+
         <div id="usernameWrap" style="display:none;">
           <label for="username">Username</label>
           <input type="text" id="username" placeholder="e.g. honiara_kiu" minlength="3" maxlength="30">
+          <small>Usernames may include numbers and underscores.</small>
         </div>
 
         <label for="password">Password</label>
-        <input type="password" id="password" placeholder="Your password" required minlength="6">
+        <input type="password" id="password" placeholder="Your password" required autocomplete="current-password">
+        <div id="passwordHint" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
+        <label for="confirmPassword">Confirm Password</label>
+        <input type="password" id="confirmPassword" placeholder="Type your password again" required autocomplete="current-password">
+        <div id="passwordMatchHint" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
         <div style="text-align:right;margin-top:-8px;margin-bottom:12px;">
           <a href="forgot-password.html" style="font-size:13px;color:#0057B8;text-decoration:none;">Forgot password?</a>
         </div>
@@ -104,23 +115,61 @@
 
       document.getElementById("usernameWrap").style.display = isLogin ? "none" : "block";
       document.getElementById("username").required = !isLogin;
+      document.getElementById("displayNameWrap").style.display = isLogin ? "none" : "block";
+      document.getElementById("displayName").required = !isLogin;
+      document.getElementById("password").minLength = isLogin ? 1 : 8;
+      document.getElementById("password").autocomplete = isLogin ? "current-password" : "new-password";
+      document.getElementById("confirmPassword").autocomplete = isLogin ? "current-password" : "new-password";
+      document.getElementById("passwordHint").textContent = isLogin ? "" : "At least 8 characters.";
 
       document.getElementById("tabLogin").classList.toggle("active", isLogin);
       document.getElementById("tabSignup").classList.toggle("active", !isLogin);
       document.getElementById("errorMsg").style.display = "none";
       document.getElementById("successMsg").style.display = "none";
+      updatePasswordMatchHint();
+    }
+
+    function updatePasswordMatchHint() {
+      const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+      const hint = document.getElementById("passwordMatchHint");
+      if (!confirmPassword) {
+        hint.textContent = "";
+      } else if (password === confirmPassword) {
+        hint.textContent = "Passwords match.";
+        hint.style.color = "#00A651";
+      } else {
+        hint.textContent = "Passwords do not match.";
+        hint.style.color = "#E74C3C";
+      }
     }
 
     async function handleAuth(e) {
       e.preventDefault();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
+      const confirmPassword = document.getElementById("confirmPassword").value;
+      const displayName = document.getElementById("displayName").value.trim();
       const username = document.getElementById("username").value.trim();
 
       const errEl = document.getElementById("errorMsg");
       const okEl = document.getElementById("successMsg");
       errEl.style.display = "none";
       okEl.style.display = "none";
+
+      if (password !== confirmPassword) {
+        errEl.textContent = "Passwords do not match.";
+        errEl.style.display = "block";
+        document.getElementById("confirmPassword").focus();
+        return;
+      }
+
+      if (mode === "signup" && password.length < 8) {
+        errEl.textContent = "Password must be at least 8 characters.";
+        errEl.style.display = "block";
+        document.getElementById("password").focus();
+        return;
+      }
 
       const btn = document.getElementById("submitBtn");
       btn.disabled = true;
@@ -131,7 +180,7 @@
         if (mode === "login") {
           result = await logIn(email, password);
         } else {
-          result = await signUp(username, email, password);
+          result = await signUp(displayName, username, email, password);
         }
 
         if (!result.ok) {
@@ -143,6 +192,15 @@
         if (result.needsConfirmation) {
           okEl.innerHTML = "✅ Account created! Check your email to confirm, then <a href='login.html'>log in</a>.";
           okEl.style.display = "block";
+          return;
+        }
+
+        try {
+          await syncDisplayNameFromAuthMetadata();
+        } catch (profileError) {
+          console.error("Could not save the new account display name:", profileError);
+          errEl.textContent = "You are signed in, but your name could not be saved. Please try again or update it from your profile.";
+          errEl.style.display = "block";
           return;
         }
 
@@ -189,6 +247,27 @@
     }
 
     switchMode(mode);
+    document.getElementById("password").addEventListener("input", updatePasswordMatchHint);
+    document.getElementById("confirmPassword").addEventListener("input", updatePasswordMatchHint);
+
+    async function syncDisplayNameFromAuthMetadata() {
+      const user = await getCurrentUser();
+      const displayName = user && user.user_metadata && user.user_metadata.display_name;
+      if (!user || typeof displayName !== "string" || !displayName.trim()) return;
+
+      const { data: profile, error: loadError } = await _sb.from("profiles")
+        .select("display_name")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (loadError) throw loadError;
+      if (!profile) throw new Error("The account profile could not be found.");
+      if (typeof profile.display_name === "string" && profile.display_name.trim()) return;
+
+      const { error: updateError } = await _sb.from("profiles")
+        .update({ display_name: displayName.trim() })
+        .eq("id", user.id);
+      if (updateError) throw updateError;
+    }
   </script>
 
 </body>
