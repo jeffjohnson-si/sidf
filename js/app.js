@@ -212,6 +212,21 @@ async function addPost(info) {
     .select()
     .single();
   if (error) { console.error(error); return null; }
+
+  try {
+    const requestPush = function() {
+      return _sb.functions.invoke("notify-new-post", { body: { postId: data.id } });
+    };
+    let { error: pushError } = await requestPush();
+    if (pushError) {
+      console.warn("New-post push notification request failed; retrying once:", pushError);
+      await new Promise(function(resolve) { setTimeout(resolve, 750); });
+      ({ error: pushError } = await requestPush());
+    }
+    if (pushError) console.error("Could not send new-post push notifications:", pushError);
+  } catch (pushError) {
+    console.error("Could not send new-post push notifications:", pushError);
+  }
   return data;
 }
 
@@ -628,6 +643,7 @@ async function renderNavbarAuth() {
         toggleNotifDropdown();
       });
     }
+    maybePromptForPushNotifications(user.id);
   } else {
     block.innerHTML =
       '<a href="login.html" class="btn btn-outline">Log In</a>' +
@@ -636,6 +652,121 @@ async function renderNavbarAuth() {
 
   nav.appendChild(block);
 }
+
+const PUSH_PROMPT_DISMISSED_KEY = "sidf_push_prompt_dismissed_";
+
+function encodePushApplicationKey(key) {
+  const normalized = key.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const raw = atob(padded);
+  return Uint8Array.from(raw, function(character) { return character.charCodeAt(0); });
+}
+
+function maybePromptForPushNotifications(userId) {
+  if (!userId || !window.SIDF_VAPID_PUBLIC_KEY || !("Notification" in window) ||
+      !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+
+  if (Notification.permission === "granted") {
+    savePushSubscription(userId).catch(function(error) {
+      console.error("Could not sync push notification subscription:", error);
+    });
+    return;
+  }
+  if (Notification.permission !== "default") return;
+
+  const dismissedKey = PUSH_PROMPT_DISMISSED_KEY + userId;
+  try {
+    if (localStorage.getItem(dismissedKey)) return;
+  } catch (error) {
+    console.warn("Could not read push notification prompt preference:", error);
+  }
+
+  if (document.getElementById("pushOptInModal")) return;
+  const modal = document.createElement("div");
+  modal.className = "modal-overlay";
+  modal.id = "pushOptInModal";
+  modal.innerHTML =
+    '<div class="modal-content push-opt-in-content" role="dialog" aria-modal="true" aria-labelledby="pushOptInTitle">' +
+      '<div class="modal-header"><h3 id="pushOptInTitle">Get new post alerts</h3></div>' +
+      '<div class="modal-body"><p>Allow notifications to hear about new posts while SIDF is closed. You can change this in your browser settings.</p>' +
+        '<div id="pushOptInError" class="auth-error" style="display:none;"></div></div>' +
+      '<div class="modal-footer">' +
+        '<button type="button" class="btn btn-outline" id="pushOptInLater">Not now</button>' +
+        '<button type="button" class="btn btn-primary" id="pushOptInEnable">Enable notifications</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(modal);
+
+  modal.querySelector("#pushOptInLater").addEventListener("click", function() {
+    try {
+      localStorage.setItem(dismissedKey, "1");
+    } catch (error) {
+      console.warn("Could not save push notification prompt preference:", error);
+    }
+    modal.remove();
+  });
+  modal.querySelector("#pushOptInEnable").addEventListener("click", function() {
+    subscribeToPushNotifications(userId, modal);
+  });
+}
+
+async function subscribeToPushNotifications(userId, modal) {
+  const enableButton = modal.querySelector("#pushOptInEnable");
+  const errorElement = modal.querySelector("#pushOptInError");
+  enableButton.disabled = true;
+  enableButton.textContent = "Enabling...";
+  errorElement.style.display = "none";
+
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      errorElement.textContent = permission === "denied"
+        ? "Notifications are blocked in your browser. Allow them in browser settings to enable alerts."
+        : "Notification permission was not granted.";
+      errorElement.style.display = "block";
+      enableButton.disabled = false;
+      enableButton.textContent = "Try again";
+      return;
+    }
+
+    await savePushSubscription(userId);
+
+    try {
+      localStorage.removeItem(PUSH_PROMPT_DISMISSED_KEY + userId);
+    } catch (storageError) {
+      console.warn("Could not clear push prompt preference:", storageError);
+    }
+    modal.remove();
+    showToast("New post notifications enabled.", "success");
+  } catch (error) {
+    console.error("Could not enable push notifications:", error);
+    errorElement.textContent = "Could not enable notifications. Please try again.";
+    errorElement.style.display = "block";
+    enableButton.disabled = false;
+    enableButton.textContent = "Try again";
+  }
+}
+
+async function savePushSubscription(userId) {
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: encodePushApplicationKey(window.SIDF_VAPID_PUBLIC_KEY)
+    });
+  }
+
+  const { error } = await _sb.from("push_subscriptions").upsert({
+    user_id: userId,
+    endpoint: subscription.endpoint,
+    subscription: subscription.toJSON()
+  }, { onConflict: "endpoint" });
+  if (error) throw error;
+}
+
+window.maybePromptForPushNotifications = maybePromptForPushNotifications;
 
 /* ---------- GLOBAL EXPORTS ---------- */
 window.CATEGORIES       = CATEGORIES;
@@ -1389,7 +1520,13 @@ async function toggleNotifDropdown() {
       '<button class="notif-close-btn" title="Close notifications" aria-label="Close notifications" onclick="closeNotifDropdown()">×</button>' +
     '</div>' +
     '<div class="notif-dropdown-body">' + itemsHTML + '</div>' +
-    (notifications.length ? '<div class="notif-dropdown-footer"><button onclick="markAllReadAndReload()">Mark all as read</button></div>' : '');
+    (notifications.length ? '<div class="notif-dropdown-footer"><button onclick="markAllReadAndReload()">Mark all as read</button>' : '<div class="notif-dropdown-footer">') +
+    (window.SIDF_VAPID_PUBLIC_KEY && "Notification" in window && "serviceWorker" in navigator
+      ? '<button type="button" id="enablePushNotificationsBtn">' +
+        (Notification.permission === "granted" ? "Refresh push alerts" : "Enable push alerts") +
+        '</button>'
+      : '') +
+    '</div>';
 
   document.body.appendChild(dropdown);
 
@@ -1404,6 +1541,45 @@ async function toggleNotifDropdown() {
   }
 
   _notifDropdownOpen = true;
+
+  const enablePushButton = dropdown.querySelector("#enablePushNotificationsBtn");
+  if (enablePushButton) {
+    enablePushButton.addEventListener("click", async function() {
+      const permissionPromise = Notification.permission === "default"
+        ? Notification.requestPermission()
+        : Promise.resolve(Notification.permission);
+      const currentUser = await getCurrentUser();
+      if (!currentUser) return;
+      enablePushButton.disabled = true;
+      try {
+        if (Notification.permission === "denied") {
+          showToast("Notifications are blocked. Allow them in your browser settings first.", "error");
+          enablePushButton.disabled = false;
+          return;
+        }
+        if (Notification.permission === "default") {
+          const permission = await permissionPromise;
+          if (permission !== "granted") {
+            showToast("Notification permission was not granted.", "info");
+            enablePushButton.disabled = false;
+            return;
+          }
+        }
+        await savePushSubscription(currentUser.id);
+        try {
+          localStorage.removeItem(PUSH_PROMPT_DISMISSED_KEY + currentUser.id);
+        } catch (storageError) {
+          console.warn("Could not clear push prompt preference:", storageError);
+        }
+        showToast("New post notifications enabled.", "success");
+        enablePushButton.textContent = "Push alerts enabled";
+      } catch (error) {
+        console.error("Could not enable push notifications:", error);
+        showToast("Could not enable notifications. Please try again.", "error");
+        enablePushButton.disabled = false;
+      }
+    });
+  }
 
   setTimeout(() => {
     document.addEventListener("click", closeNotifDropdownOutside, { once: true });

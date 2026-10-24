@@ -1,0 +1,4 @@
+project_id = "sidf"
+
+[functions.notify-new-post]
+verify_jwt = true
