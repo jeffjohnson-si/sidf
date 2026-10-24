@@ -1815,6 +1815,46 @@ ol.md-list { list-style: decimal; }
 .push-opt-in-content .modal-body p { color: var(--text-soft); }
 .notif-dropdown-footer button + button { margin-left: 12px; }
 
+.password-input-wrap {
+  position: relative;
+}
+.password-input-wrap input {
+  padding-right: 48px;
+}
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.password-toggle:hover {
+  background: var(--bg-soft);
+  color: var(--text);
+}
+.password-toggle:focus-visible {
+  outline: 2px solid var(--si-blue);
+  outline-offset: 1px;
+}
+.password-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 @media (max-width: 720px) {
   .notif-bell { width: 34px; height: 34px; }
   .notif-bell svg { width: 16px; height: 16px; }

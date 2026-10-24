@@ -66,10 +66,20 @@
         </div>
 
         <label for="password">Password</label>
-        <input type="password" id="password" placeholder="Your password" required autocomplete="current-password">
+        <div class="password-input-wrap">
+          <input type="password" id="password" placeholder="Your password" required autocomplete="current-password">
+          <button type="button" class="password-toggle" data-password-target="password" aria-label="Show password" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          </button>
+        </div>
         <div id="passwordHint" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
         <label for="confirmPassword">Confirm Password</label>
-        <input type="password" id="confirmPassword" placeholder="Type your password again" required autocomplete="current-password">
+        <div class="password-input-wrap">
+          <input type="password" id="confirmPassword" placeholder="Type your password again" required autocomplete="current-password">
+          <button type="button" class="password-toggle" data-password-target="confirmPassword" aria-label="Show confirmation password" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          </button>
+        </div>
         <div id="passwordMatchHint" style="font-size:12px;margin-top:6px;min-height:16px;"></div>
         <div style="text-align:right;margin-top:-8px;margin-bottom:12px;">
           <a href="forgot-password.html" style="font-size:13px;color:#0057B8;text-decoration:none;">Forgot password?</a>
@@ -249,6 +259,16 @@
     switchMode(mode);
     document.getElementById("password").addEventListener("input", updatePasswordMatchHint);
     document.getElementById("confirmPassword").addEventListener("input", updatePasswordMatchHint);
+    document.querySelectorAll(".password-toggle").forEach(function(toggle) {
+      toggle.addEventListener("click", function() {
+        const passwordInput = document.getElementById(toggle.dataset.passwordTarget);
+        const isVisible = passwordInput.type === "text";
+        passwordInput.type = isVisible ? "password" : "text";
+        toggle.setAttribute("aria-pressed", String(!isVisible));
+        toggle.setAttribute("aria-label", (isVisible ? "Show " : "Hide ") +
+          (passwordInput.id === "confirmPassword" ? "confirmation password" : "password"));
+      });
+    });
 
     async function syncDisplayNameFromAuthMetadata() {
       const user = await getCurrentUser();
