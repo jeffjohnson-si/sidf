@@ -1854,6 +1854,12 @@ ol.md-list { list-style: decimal; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.password-toggle .eye-slash {
+  display: block;
+}
+.password-toggle[aria-pressed="true"] .eye-slash {
+  display: none;
+}
 
 @media (max-width: 720px) {
   .notif-bell { width: 34px; height: 34px; }
