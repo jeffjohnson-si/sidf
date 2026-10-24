@@ -180,13 +180,6 @@
 
     async function buildSimplePostCard(post, myVote) {
       const cat = CATEGORIES[post.category] || { title: post.category };
-      const score = post.votes || 0;
-      let scoreClass = "";
-      if (score > 0) scoreClass = "voted-like";
-      else if (score < 0) scoreClass = "voted-dislike";
-      if (myVote === "agree") scoreClass = "voted-like";
-      if (myVote === "disagree") scoreClass = "voted-dislike";
-
       const avatar = renderAvatar(post.author_username, "sm", post.author_avatar_color, post.author_avatar_url);
       
       const imageUrl = safeImageUrl(post.image_url);
@@ -221,11 +214,13 @@
         imageHTML +
         
         '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
-          '<button class="fb-action-btn ' + scoreClass + '" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
-            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+          '<button class="fb-action-btn vote-action-btn ' + (myVote === "agree" ? "voted-like" : "") + '" aria-label="Agree with post" title="Agree" style="padding: 8px; border-radius: 50%; width: auto; min-width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 5px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+            '<svg class="vote-arrow-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg>' +
+            '<span class="vote-action-label">Agree</span>' +
           '</button>' +
-          '<button class="fb-action-btn ' + (myVote === 'disagree' ? 'voted-dislike' : '') + '" style="padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
-            '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
+          '<button class="fb-action-btn vote-action-btn ' + (myVote === "disagree" ? "voted-dislike" : "") + '" aria-label="Disagree with post" title="Disagree" style="padding: 8px; border-radius: 50%; width: auto; min-width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 5px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+            '<svg class="vote-arrow-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg>' +
+            '<span class="vote-action-label">Disagree</span>' +
           '</button>' +
           '<button class="fb-action-btn" style="padding: 8px 12px; border-radius: 20px; width: auto; min-width: 56px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px;" aria-label="' + formatNumber(post.comments_count || 0) + ' comments" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
             '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>' +

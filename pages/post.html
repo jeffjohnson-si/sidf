@@ -66,13 +66,16 @@
       if (typeof showPostDetailSkeleton === "function") {
         showPostDetailSkeleton("postDetail");
       }
-      
-      await renderNavbarAuth();
-      if (typeof attachLogoBehavior === "function") await attachLogoBehavior();
-      if (typeof loadAvatarUrlCache === "function") await loadAvatarUrlCache();
-      
-      currentUser = await getUserProfile();
-      const post = postId ? await getPost(postId) : null;
+
+      renderNavbarAuth().catch(function(error) {
+        console.error("Could not load navigation:", error);
+      });
+
+      const [loadedUser, post] = await Promise.all([
+        getUserProfile(),
+        postId ? getPost(postId) : Promise.resolve(null)
+      ]);
+      currentUser = loadedUser;
       const postDetailEl = document.getElementById("postDetail");
 
       if (!post) {
@@ -80,43 +83,15 @@
         return;
       }
 
-      // FETCH FOLLOWING LIST FOR MENTIONS (with avatars)
-      if (currentUser) {
-        const { data: follows } = await _sb.from("follows").select("following_id").eq("follower_id", currentUser.id);
-        if (follows && follows.length) {
-          const ids = follows.map(f => f.following_id);
-          const { data: profiles } = await _sb.from("profiles").select("username, avatar_url, avatar_color").in("id", ids);
-          allowedMentions = profiles || [];
-        }
-        
-        // Add yourself to the list
-        const { data: myProfile } = await _sb.from("profiles").select("username, avatar_url, avatar_color").eq("id", currentUser.id).single();
-        if (myProfile) allowedMentions.push(myProfile);
-      }
-
       document.getElementById("commentsSection").style.display = "block";
       document.title = post.title + " —SIDF";
 
-      const myVotes = await getMyVotes();
-      const flat = await getAllCommentsFlat(postId);
-      
-      let html = await renderPostCard(post, flat.length, myVotes[postId]);
-      
-      if (post.content && post.content.trim()) {
-        const fullContentHTML = '<div class="post-content-full">' + parseMarkdown(post.content) + '</div>';
-        html = html.replace(
-          /<p class="post-content-preview">[\s\S]*?<\/p>/,
-          fullContentHTML
-        );
-      }
+      const html = await renderPostCard(post, post.comments_count || 0, null);
       postDetailEl.innerHTML = html;
 
       if (typeof incrementView === "function") {
         incrementView(postId);
       }
-      if (typeof hydrateSaveButtons === "function") hydrateSaveButtons();
-
-      await renderComments();
 
       if (currentUser) {
         document.getElementById("commentForm").style.display = "flex";
@@ -125,10 +100,58 @@
         document.getElementById("commentLoginPrompt").style.display = "block";
       }
 
+      loadAllowedMentions().catch(function(error) {
+        console.error("Could not load mention suggestions:", error);
+      });
+      renderComments().catch(function(error) {
+        console.error("Could not render post comments:", error);
+      });
+      getMyVotes().then(function(myVotes) {
+        const vote = myVotes[postId];
+        if (vote === "agree") {
+          const button = document.getElementById("vote-agree-" + postId);
+          if (button) button.classList.add("voted-like");
+        } else if (vote === "disagree") {
+          const button = document.getElementById("vote-disagree-" + postId);
+          if (button) button.classList.add("voted-dislike");
+        }
+      }).catch(function(error) {
+        console.error("Could not load your post vote:", error);
+      });
+      if (typeof hydrateSaveButtons === "function") {
+        hydrateSaveButtons().catch(function(error) {
+          console.error("Could not load saved-post state:", error);
+        });
+      }
+
       const focusCommentId = params.get("comment");
       if (focusCommentId) {
         setTimeout(function() { focusComment(focusCommentId); }, 300);
       }
+    }
+
+    async function loadAllowedMentions() {
+      if (!currentUser) return;
+      const { data: follows, error: followsError } = await _sb.from("follows")
+        .select("following_id")
+        .eq("follower_id", currentUser.id);
+      if (followsError) {
+        console.error("Could not load followed users for mentions:", followsError);
+      } else if (follows && follows.length) {
+        const ids = follows.map(function(follow) { return follow.following_id; });
+        const { data: profiles, error: profilesError } = await _sb.from("profiles")
+          .select("username, avatar_url, avatar_color")
+          .in("id", ids);
+        if (profilesError) console.error("Could not load followed profiles for mentions:", profilesError);
+        else allowedMentions = profiles || [];
+      }
+
+      const { data: myProfile, error: profileError } = await _sb.from("profiles")
+        .select("username, avatar_url, avatar_color")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+      if (profileError) console.error("Could not load your profile for mentions:", profileError);
+      if (myProfile) allowedMentions.push(myProfile);
     }
 
     async function renderComments() {
@@ -142,6 +165,8 @@
       const flat = await getAllCommentsFlat(postId);
       list.dataset.loaded = "1"; // Mark as loaded so we don't show skeletons again
       document.getElementById("commentCount").textContent = flat.length;
+      const postCommentCount = document.getElementById("comment-count-" + postId);
+      if (postCommentCount) postCommentCount.textContent = formatNumber(flat.length);
 
       if (currentUser && flat.length) {
          const commentIds = flat.map(c => c.id);
@@ -166,7 +191,7 @@
     function renderCommentNode(comment, depth) {
       depth = depth || 0;
       const isAuthor = currentUser && comment.author_id === currentUser.id;
-      const avatar = renderAvatar(comment.author_username, "sm", null, (typeof getCachedAvatarUrl === "function" ? getCachedAvatarUrl(comment.author_username) : null));
+      const avatar = renderAvatar(comment.author_username, "sm", comment.author_avatar_color, comment.author_avatar_url);
       const textHTML = parseMarkdown(comment.text);
       
       const deleteLink = isAuthor
@@ -184,9 +209,9 @@
       const likes = comment.likes_count || 0;
       const dislikes = comment.dislikes_count || 0;
 
-      const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg> <span id="like-count-' + comment.id + '">' + likes + '</span></button>';
+      const likeBtn = '<button class="comment-vote-btn' + likeClass + '" id="like-btn-' + comment.id + '" aria-label="Agree with comment" title="Agree" onclick="castCommentVote(\'' + comment.id + '\', \'like\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg class="vote-arrow-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg> <span class="vote-action-label">Agree</span> <span id="like-count-' + comment.id + '">' + likes + '</span></button>';
       
-      const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg> <span id="dislike-count-' + comment.id + '">' + dislikes + '</span></button>';
+      const dislikeBtn = '<button class="comment-vote-btn' + dislikeClass + '" id="dislike-btn-' + comment.id + '" aria-label="Disagree with comment" title="Disagree" onclick="castCommentVote(\'' + comment.id + '\', \'dislike\', \'' + comment.author_id + '\', \'' + comment.author_username + '\', this)"><svg class="vote-arrow-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg> <span class="vote-action-label">Disagree</span> <span id="dislike-count-' + comment.id + '">' + dislikes + '</span></button>';
 
       const replyBoxId = "reply-box-" + comment.id;
       const childrenCount = comment.children ? comment.children.length : 0;

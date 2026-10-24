@@ -165,26 +165,32 @@ async function getPosts(category) {
 }
 
 async function getPost(id) {
-  const { data, error } = await _sb.from("posts").select("*").eq("id", id).maybeSingle();
-  if (error || !data) return null;
-  if ((await getBannedUserIds()).has(data.author_id)) return null;
-  
-  // Fetch author profile for avatar
-  try {
-    const { data: profile } = await _sb.from("profiles")
+  const [postResult, bannedIds] = await Promise.all([
+    _sb.from("posts").select("*").eq("id", id).maybeSingle(),
+    getBannedUserIds()
+  ]);
+  const data = postResult.data;
+  if (postResult.error || !data) return null;
+  if (bannedIds.has(data.author_id)) return null;
+
+  const [profileResult, votesResult] = await Promise.all([
+    _sb.from("profiles")
       .select("username, display_name, avatar_url, avatar_color")
       .eq("id", data.author_id)
-      .single();
-    if (profile) {
-      data.author_username = profile.username;
-      data.author_display_name = profile.display_name;
-      data.author_avatar_url = profile.avatar_url;
-      data.author_avatar_color = profile.avatar_color;
-    }
-  } catch (e) { /* ignore */ }
-  
-  // Fetch votes
-  const { data: votes, error: votesError } = await _sb.from("votes").select("post_id, vote_type").eq("post_id", id);
+      .maybeSingle(),
+    _sb.from("votes").select("post_id, vote_type").eq("post_id", id)
+  ]);
+
+  if (profileResult.error) console.error("Could not load post author profile:", profileResult.error);
+  if (profileResult.data) {
+    data.author_username = profileResult.data.username;
+    data.author_display_name = profileResult.data.display_name;
+    data.author_avatar_url = profileResult.data.avatar_url;
+    data.author_avatar_color = profileResult.data.avatar_color;
+  }
+
+  const votes = votesResult.data;
+  const votesError = votesResult.error;
   if (votesError) console.error("Could not load post votes:", votesError);
   applyPostVoteCounts([data], votes);
   
@@ -446,12 +452,14 @@ async function renderPostCard(post, commentCount, myVote, followedIds) {
     imageHTML +
     
     '<div class="fb-post-actions" style="display:flex; justify-content:space-around; align-items:center; padding: 8px 16px;">' +
-      '<button class="fb-action-btn ' + agreeClass + '" id="vote-agree-' + post.id + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
-        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+      '<button class="fb-action-btn vote-action-btn ' + agreeClass + '" id="vote-agree-' + post.id + '" aria-label="Agree with post" title="Agree" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'agree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+        '<svg class="vote-arrow-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg>' +
+        '<span class="vote-action-label">Agree</span>' +
         '<span id="like-count-' + post.id + '">' + formatNumber(likes) + '</span>' +
       '</button>' +
-      '<button class="fb-action-btn ' + disagreeClass + '" id="vote-disagree-' + post.id + '" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
-        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3"></path></svg>' +
+      '<button class="fb-action-btn vote-action-btn ' + disagreeClass + '" id="vote-disagree-' + post.id + '" aria-label="Disagree with post" title="Disagree" style="padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 50px;" onclick="event.stopPropagation(); castVote(\'' + post.id + '\', \'disagree\', \'' + post.author_id + '\', \'' + post.author_username + '\', this)">' +
+        '<svg class="vote-arrow-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg>' +
+        '<span class="vote-action-label">Disagree</span>' +
         '<span id="dislike-count-' + post.id + '">' + formatNumber(dislikes) + '</span>' +
       '</button>' +
       '<button class="fb-action-btn" style="padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 56px; height: 40px;" aria-label="' + formatNumber(comments) + ' comments" onclick="event.stopPropagation(); window.location.href=\'post.html?id=' + post.id + '\'">' +
@@ -1013,14 +1021,21 @@ async function getAllCommentsFlat(postId) {
 
   if (comments.length) {
     const authorIds = [...new Set(comments.map(c => c.author_id))];
-    
-    // FETCH AVATAR DATA
-    const { data: profiles } = await _sb.from("profiles")
-      .select("id, username, display_name, avatar_url, avatar_color")
-      .in("id", authorIds);
+    const commentIds = comments.map(c => c.id);
+    const [profilesResult, bannedIds, votesResult] = await Promise.all([
+      _sb.from("profiles")
+        .select("id, username, display_name, avatar_url, avatar_color")
+        .in("id", authorIds),
+      getBannedUserIds(),
+      _sb.from("comment_votes")
+        .select("comment_id, vote_type")
+        .in("comment_id", commentIds)
+    ]);
+    if (profilesResult.error) console.error("Could not load comment author profiles:", profilesResult.error);
+    if (votesResult.error) console.error("Could not load comment votes:", votesResult.error);
       
     const profileMap = {};
-    (profiles || []).forEach(p => { profileMap[p.id] = p; });
+    (profilesResult.data || []).forEach(p => { profileMap[p.id] = p; });
 
     comments.forEach(c => {
       const fresh = profileMap[c.author_id];
@@ -1032,7 +1047,6 @@ async function getAllCommentsFlat(postId) {
       }
     });
 
-    const bannedIds = await getBannedUserIds();
     comments.forEach(function(comment) {
       if (bannedIds.has(comment.author_id)) {
         comment.text = "[removed by moderator]";
@@ -1042,13 +1056,8 @@ async function getAllCommentsFlat(postId) {
       }
     });
 
-    const commentIds = comments.map(c => c.id);
-    const { data: votes } = await _sb.from("comment_votes")
-      .select("comment_id, vote_type")
-      .in("comment_id", commentIds);
-      
     const countMap = {};
-    (votes || []).forEach(v => {
+    (votesResult.data || []).forEach(v => {
       if (!countMap[v.comment_id]) countMap[v.comment_id] = { likes: 0, dislikes: 0 };
       if (v.vote_type === "like") countMap[v.comment_id].likes++;
       if (v.vote_type === "dislike") countMap[v.comment_id].dislikes++;
@@ -1222,7 +1231,32 @@ async function getMyNotifications(limit) {
     .order("created_at", { ascending: false })
     .limit(limit || 30);
   if (error) { console.error(error); return []; }
-  return data || [];
+  const notifications = data || [];
+  const actorIds = [...new Set(notifications.map(function(notification) {
+    return notification.actor_id;
+  }).filter(Boolean))];
+  if (!actorIds.length) return notifications;
+
+  const { data: profiles, error: profilesError } = await _sb.from("profiles")
+    .select("id, username, display_name")
+    .in("id", actorIds);
+  if (profilesError) {
+    console.error("Could not load notification actor names:", profilesError);
+    return notifications;
+  }
+
+  const profilesById = {};
+  (profiles || []).forEach(function(profile) {
+    profilesById[profile.id] = profile;
+  });
+  return notifications.map(function(notification) {
+    const profile = profilesById[notification.actor_id];
+    if (!profile) return notification;
+    return Object.assign({}, notification, {
+      actor_username: profile.username || notification.actor_username,
+      actor_display_name: profile.display_name || ""
+    });
+  });
 }
 
 async function getUnreadNotificationCount() {
@@ -1334,10 +1368,14 @@ async function toggleNotifDropdown() {
 
       const unreadClass = n.is_read ? "" : " unread";
       const preview = (n.preview || "").slice(0, 80);
+      const actorName = (n.actor_display_name || "").trim();
+      const actorLabel = actorName && actorName.toLowerCase() !== ("@" + (n.actor_username || "")).toLowerCase()
+        ? '<strong>' + escapeHTML(actorName) + '</strong> <span class="notif-actor-username">@' + escapeHTML(n.actor_username || "") + '</span>'
+        : '<strong>@' + escapeHTML(n.actor_username || "user") + '</strong>';
 
       return '<div class="notif-item' + unreadClass + '" onclick="openNotification(\'' + n.id + '\', \'' + n.post_id + '\', \'' + (n.comment_id || '') + '\', \'' + n.actor_username + '\', \'' + n.type + '\')">' +
         '<div class="notif-header">' +
-          '<strong>@' + escapeHTML(n.actor_username) + '</strong> ' + typeLabel +
+          actorLabel + ' ' + typeLabel +
         '</div>' +
         '<div class="notif-preview">' + escapeHTML(preview) + '</div>' +
         '<div class="notif-time">' + timeAgo(n.created_at) + '</div>' +

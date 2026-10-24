@@ -1791,6 +1791,7 @@ ol.md-list { list-style: decimal; }
 
 .notif-header { font-size: 13.5px; margin-bottom: 4px; color: var(--text); }
 .notif-header strong { color: var(--si-blue); font-weight: 700; }
+.notif-actor-username { color: var(--text-muted); font-size: 12px; }
 .notif-preview { font-size: 13px; color: var(--text-soft); margin-bottom: 4px; line-height: 1.4; }
 .notif-time { font-size: 11.5px; color: var(--text-muted); }
 
@@ -3769,6 +3770,8 @@ button
 .fb-post-actions { display: flex; justify-content: space-around; align-items: center; padding: 8px 16px; }
 .fb-action-btn { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; border: none; color: #65676B; cursor: pointer; transition: none !important; }
 .fb-action-btn:hover { background: #f0f2f5; }
+.vote-action-btn { white-space: nowrap; }
+.vote-action-label { font-size: 12px; font-weight: 600; }
 
 
 
@@ -4039,6 +4042,13 @@ button
 .comment-vote-btn.voted-dislike svg {
   fill: #E74C3C !important;
   stroke: #E74C3C !important;
+}
+.vote-arrow-icon,
+.comment-vote-btn.voted-like svg.vote-arrow-icon,
+.comment-vote-btn.voted-dislike svg.vote-arrow-icon,
+.fb-action-btn.voted-like svg.vote-arrow-icon,
+.fb-action-btn.voted-dislike svg.vote-arrow-icon {
+  fill: none !important;
 }
 
 
@@ -4409,19 +4419,21 @@ body.header-hidden .tabs-container {
   .fb-post-actions {
     gap: 2px;
     padding: 6px 8px !important;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .fb-post-actions .fb-action-btn {
     min-width: 40px !important;
-    max-width: 25%;
     padding-left: 6px !important;
     padding-right: 6px !important;
-    flex: 1 1 0;
+    flex: 0 1 auto;
   }
 
   .fb-post-actions .fb-action-btn svg {
     flex: 0 0 auto;
+  }
+  .fb-post-actions .vote-action-label {
+    font-size: 11px;
   }
 
   .comment-children {
@@ -4446,6 +4458,13 @@ body.header-hidden .tabs-container {
 
   .comment-vote-btn {
     min-width: 40px;
+    padding: 4px 6px;
+    margin-right: 4px;
+    gap: 3px;
+  }
+
+  .comment-vote-btn .vote-action-label {
+    font-size: 11px;
   }
 
   .category-tabs,
